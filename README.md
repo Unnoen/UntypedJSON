@@ -5,6 +5,7 @@
 [![npm](https://img.shields.io/npm/v/@unnoen/untypedjson?logo=npm)](https://www.npmjs.com/package/@unnoen/untypedjson)
 [![workflow](https://github.com/unnoen/untypedjson/actions/workflows/pull-request.yml/badge.svg?event=push&branch=main)](https://github.com/Unnoen/UntypedJSON)
 ---
+
 A simple JSON deserializer and serializer for Node.js and the browser using TypeScript decorators.
 
 Ever been working with JSON that uses inconsistent naming conventions? Then this is the library for you!
@@ -19,14 +20,14 @@ Offers both CommonJS and ES Module builds, so you can use it with Node.js, Webpa
 
 - [Installation](#installation)
 - [Usage](#usage)
-    - [Simple Types](#simple-types)
-    - [Arrays](#arrays)
-    - [Nested Classes](#nested-classes)
-    - [Extending Classes](#extending-classes)
-    - [Null & Undefined Values](#null--undefined-values)
-    - [Default Values](#default-values)
-    - [Custom Deserializers & Serializers](#custom-deserializers--serializers)
-    - [Mixins](#mixins)
+  - [Simple Types](#simple-types)
+  - [Arrays](#arrays)
+  - [Nested Classes](#nested-classes)
+  - [Extending Classes](#extending-classes)
+  - [Null & Undefined Values](#null--undefined-values)
+  - [Default Values](#default-values)
+  - [Custom Deserializers & Serializers](#custom-deserializers--serializers)
+  - [Mixins](#mixins)
 - [Contributing](#contributing)
 - [License](#license)
 - [Acknowledgements](#acknowledgements)
@@ -57,16 +58,17 @@ Then use the `DeserializeObject` function to parse the JSON string or object int
 
 Or use the `SerializeObject` function to convert your class instance into a JSON object, ready to be stringified.
 
-Make sure you have these options enabled in your `tsconfig.json`:
+Make sure you have this option enabled in your `tsconfig.json`:
 
 ```json
 {
   "compilerOptions": {
-    "experimentalDecorators": true,
-    "emitDecoratorMetadata": true
+    "experimentalDecorators": true
   }
 }
 ```
+
+UntypedJSON stores its own metadata, so `emitDecoratorMetadata` and `reflect-metadata` are not required.
 
 ### Simple Types
 
@@ -75,19 +77,19 @@ You can either use the provided `JsonType` enum or the built-in `String`, `Numbe
 Or, provide a default value to infer the type automatically!
 
 ```ts
-import {DeserializeObject, JsonProperty, JsonType} from "@unnoen/untypedjson";
+import { DeserializeObject, JsonProperty, JsonType } from "@unnoen/untypedjson";
 
 class Person {
-    @JsonProperty('fn', JsonType.STRING) // You can use the JsonType enum...
-    public name: string;
+  @JsonProperty("fn", JsonType.STRING) // You can use the JsonType enum...
+  public name: string;
 
-    @JsonProperty('a', Number) // ...or the built-in constructors.
-    public age: number;
+  @JsonProperty("a", Number) // ...or the built-in constructors.
+  public age: number;
 
-    // We can set a default value to infer the type automatically!
-    // In this case, the parser knows it's a string.
-    @JsonProperty('o')
-    public occupation = 'Unemployed';
+  // We can set a default value to infer the type automatically!
+  // In this case, the parser knows it's a string.
+  @JsonProperty("o")
+  public occupation = "Unemployed";
 }
 
 const jsonString = '{"fn": "John Doe", "a": 42, "o": "Software Engineer"}';
@@ -103,11 +105,11 @@ console.log(person.occupation); // Software Engineer
 You can also import the `JsonType` constants directly if that's more your style.
 
 ```ts
-import {DeserializeObject, JsonProperty, STRING} from "@unnoen/untypedjson";
+import { DeserializeObject, JsonProperty, STRING } from "@unnoen/untypedjson";
 
 class Person {
-    @JsonProperty('fn', STRING)
-    public name: string;
+  @JsonProperty("fn", STRING)
+  public name: string;
 }
 
 // ...
@@ -119,11 +121,11 @@ Just wrap your type in an array.
 The parser will automatically detect it and parse it as an array.
 
 ```ts
-import {DeserializeObject, JsonProperty, JsonType} from "@unnoen/untypedjson";
+import { DeserializeObject, JsonProperty, JsonType } from "@unnoen/untypedjson";
 
 class Person {
-    @JsonProperty('aka', [JsonType.STRING])
-    public aliases: string[];
+  @JsonProperty("aka", [JsonType.STRING])
+  public aliases: string[];
 }
 
 const jsonString = '{"aka": ["John", "Doe"]}';
@@ -139,22 +141,22 @@ console.log(person.aliases[0]); // John
 Just use the class as the type.
 
 ```ts
-import {DeserializeObject, JsonProperty, JsonType} from "@unnoen/untypedjson";
+import { DeserializeObject, JsonProperty, JsonType } from "@unnoen/untypedjson";
 
 class Person {
-    @JsonProperty('fn', JsonType.STRING)
-    public name: string;
+  @JsonProperty("fn", JsonType.STRING)
+  public name: string;
 
-    @JsonProperty('a', JsonType.NUMBER)
-    public age: number;
+  @JsonProperty("a", JsonType.NUMBER)
+  public age: number;
 }
 
 class Company {
-    @JsonProperty('cn', JsonType.STRING)
-    public name: string;
+  @JsonProperty("cn", JsonType.STRING)
+  public name: string;
 
-    @JsonProperty('employees', [Person]) // You can also use them in arrays!
-    public employees: Person[];
+  @JsonProperty("employees", [Person]) // You can also use them in arrays!
+  public employees: Person[];
 }
 
 const jsonString = '{"cn": "ACME Inc.", "employees": [{"fn": "John Doe", "a": 42}]}';
@@ -170,19 +172,19 @@ console.log(company.employees[0].name); // John Doe
 Just extend the class and use the `@JsonProperty` decorator on the properties you want to override.
 
 ```ts
-import {DeserializeObject, JsonProperty, JsonType} from "@unnoen/untypedjson";
+import { DeserializeObject, JsonProperty, JsonType } from "@unnoen/untypedjson";
 
 class Person {
-    @JsonProperty('fn', JsonType.STRING)
-    public name: string;
+  @JsonProperty("fn", JsonType.STRING)
+  public name: string;
 
-    @JsonProperty('a', JsonType.NUMBER)
-    public age: number;
+  @JsonProperty("a", JsonType.NUMBER)
+  public age: number;
 }
 
 class Employee extends Person {
-    @JsonProperty('s', JsonType.NUMBER)
-    public salary: number;
+  @JsonProperty("s", JsonType.NUMBER)
+  public salary: number;
 }
 
 const jsonString = '{"fn": "John Doe", "a": 42, "s": 100000}';
@@ -202,14 +204,14 @@ If you want to allow null or undefined values, just use the `PropertyNullability
 - `PropertyNullability.PASS` will pass the value as is.
 
 ```ts
-import {DeserializeObject, JsonProperty, JsonType, PropertyNullability} from "@unnoen/untypedjson";
+import { DeserializeObject, JsonProperty, JsonType, PropertyNullability } from "@unnoen/untypedjson";
 
 class Person {
-    @JsonProperty('fn', JsonType.STRING)
-    public name: string;
+  @JsonProperty("fn", JsonType.STRING)
+  public name: string;
 
-    @JsonProperty('a', JsonType.NUMBER, PropertyNullability.IGNORE)
-    public age: number;
+  @JsonProperty("a", JsonType.NUMBER, PropertyNullability.IGNORE)
+  public age: number;
 }
 
 const jsonString = '{"fn": "John Doe"}';
@@ -229,17 +231,17 @@ Setting a default value means you don't need to specify the type of the property
 Make sure to set the `PropertyNullability` to `PropertyNullability.IGNORE` so that the parser doesn't override it!
 
 ```ts
-import {DeserializeObject, JsonProperty, JsonType, PropertyNullability} from "@unnoen/untypedjson";
+import { DeserializeObject, JsonProperty, JsonType, PropertyNullability } from "@unnoen/untypedjson";
 
 class Person {
-    @JsonProperty('fn', JsonType.STRING)
-    public name: string;
+  @JsonProperty("fn", JsonType.STRING)
+  public name: string;
 
-    @JsonProperty('a', JsonType.NUMBER, PropertyNullability.IGNORE)
-    public age: number = 42;
+  @JsonProperty("a", JsonType.NUMBER, PropertyNullability.IGNORE)
+  public age: number = 42;
 
-    @JsonProperty('o')
-    public occupation = 'Unemployed';
+  @JsonProperty("o")
+  public occupation = "Unemployed";
 }
 
 const jsonString = '{"fn": "John Doe", "o": "Software Engineer"}';
@@ -258,24 +260,24 @@ If you want to use a custom deserializer or serializer, just extend the `JsonCon
 Make sure you implement your own type checking!
 
 ```ts
-import {DeserializeObject, JsonConverter, JsonProperty, JsonType} from "@unnoen/untypedjson";
+import { DeserializeObject, JsonConverter, JsonProperty, JsonType } from "@unnoen/untypedjson";
 
 class DateConverter extends JsonConverter<Date> {
-    public Serialize(value: Date): string {
-        return value.toISOString();
-    }
+  public Serialize(value: Date): string {
+    return value.toISOString();
+  }
 
-    public Deserialize(value: JsonType.STRING): Date {
-        return new Date(value);
-    }
+  public Deserialize(value: JsonType.STRING): Date {
+    return new Date(value);
+  }
 }
 
 class Person {
-    @JsonProperty('fn', JsonType.STRING)
-    public name: string;
+  @JsonProperty("fn", JsonType.STRING)
+  public name: string;
 
-    @JsonProperty('b', DateConverter)
-    public birthday: Date;
+  @JsonProperty("b", DateConverter)
+  public birthday: Date;
 }
 
 const jsonString = '{"fn": "John Doe", "b": "1990-01-01"}';
@@ -295,24 +297,23 @@ Use `@JsonMixin` to inherit properties from multiple classes. It also inherits t
 Make sure to define the interface for the class you're mixing in!
 
 ```ts
-import {DeserializeObject, JsonMixin, JsonProperty, JsonType} from "@unnoen/untypedjson";
+import { DeserializeObject, JsonMixin, JsonProperty, JsonType } from "@unnoen/untypedjson";
 
-interface EmployeePerson extends Person, Employee {
-} // You must define the interface otherwise the compiler will complain.
+interface EmployeePerson extends Person, Employee {} // You must define the interface otherwise the compiler will complain.
 
 class Person {
-    @JsonProperty('fn', JsonType.STRING)
-    public name: string;
+  @JsonProperty("fn", JsonType.STRING)
+  public name: string;
 }
 
 class Employee {
-    @JsonProperty('s', JsonType.NUMBER)
-    public salary: number;
+  @JsonProperty("s", JsonType.NUMBER)
+  public salary: number;
 }
 
 @JsonMixin(Person, Employee)
 class EmployeePerson {
-    // This class will have the properties from Person and Employee
+  // This class will have the properties from Person and Employee
 }
 
 const jsonString = '{"fn": "John Doe", "s": 100000}';
@@ -328,22 +329,22 @@ console.log(employee.salary); // 100000
 There are multiple ways to pass in options, you can do it on a per-class basis with the `@JsonOptions` decorator, or for the entire deserializer/serializer.
 
 ```ts
-import {DeserializeObject, JsonOptions, JsonProperty, JsonType} from "@unnoen/untypedjson";
+import { DeserializeObject, JsonOptions, JsonProperty, JsonType } from "@unnoen/untypedjson";
 
 @JsonOptions({
-    // Options go here...
-    mapClassProperties: true,
+  // Options go here...
+  mapClassProperties: true,
 })
 class Person {
-    @JsonProperty('fn', JsonType.STRING)
-    public name: string;
+  @JsonProperty("fn", JsonType.STRING)
+  public name: string;
 }
 
 const jsonString = '{"fn": "John Doe"}';
 
 const person = DeserializeObject(jsonString, Person, {
-    // ...or here.
-    passUnknownProperties: true,
+  // ...or here.
+  passUnknownProperties: true,
 });
 
 console.log(person.name); // John Doe
@@ -352,7 +353,7 @@ console.log(person.name); // John Doe
 ### Options
 
 | Option                   | Method                                                         | Type                  | Default                   | Description                                                                          |
-|--------------------------|----------------------------------------------------------------|-----------------------|---------------------------|--------------------------------------------------------------------------------------|
+| ------------------------ | -------------------------------------------------------------- | --------------------- | ------------------------- | ------------------------------------------------------------------------------------ |
 | `defaultNullabilityMode` | `@JsonOptions`                                                 | `PropertyNullability` | `PropertyNullability.MAP` | The default nullability for all properties in the class.                             |
 | `mapClassProperties`     | `@JsonOptions`<br/>`DeserializeOptions`                        | `boolean`             | `false`                   | Whether to automatically map class properties to JSON properties if the names match. |
 | `passUnknownProperties`  | `@JsonOptions`<br/>`DeserializeOptions`<br/>`SerializeOptions` | `boolean`             | `false`                   | Whether to pass unknown properties to the class.                                     |
@@ -364,6 +365,19 @@ No pull request is too small!
 If you want to contribute, just fork the repository and create a pull request into the `main` branch.
 
 This project uses [Yarn Berry](https://yarnpkg.com/getting-started/install) for package management, however you can use npm if you want, it should work just fine.
+
+Node.js 22.18 or newer is required for development. The published package itself has no such requirement.
+
+| Command              | What it does                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------- |
+| `yarn build`         | Bundles ESM, CJS and type declarations with [tsdown](https://tsdown.dev/)               |
+| `yarn test`          | Runs the test suite with [Vitest](https://vitest.dev/)                                  |
+| `yarn test:coverage` | Runs the test suite with coverage                                                       |
+| `yarn typecheck`     | Type checks the source and the tests                                                    |
+| `yarn lint`          | Lints with [Oxlint](https://oxc.rs/docs/guide/usage/linter), including type-aware rules |
+| `yarn lint:fix`      | Lints and applies safe fixes                                                            |
+| `yarn format`        | Formats with [Oxfmt](https://oxc.rs/docs/guide/usage/formatter)                         |
+| `yarn format:check`  | Checks formatting without writing                                                       |
 
 Linting and tests are run on every commit, but don't worry if it fails! The most important part is contributing, linting issues and tests can be fixed later. :)
 
@@ -377,4 +391,4 @@ I'd appreciate it if you could link back to this repository though. :)
 ## Acknowledgements
 
 - [json2typescript](https://www.npmjs.com/package/json2typescript)
-    - UntypedJSON is heavily inspired by this project. I wanted a lightweight alternative and decided to make my own.
+  - UntypedJSON is heavily inspired by this project. I wanted a lightweight alternative and decided to make my own.
