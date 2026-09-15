@@ -1,61 +1,65 @@
 {
-  "packageManager": "yarn@4.18.0",
   "name": "@unnoen/untypedjson",
-  "description": "A simple JSON deserializer and serializer for Node.js and the browser using TypeScript decorators.",
   "version": "2.0.0",
-  "type": "module",
-  "license": "MIT",
-  "author": "Unnoen",
+  "description": "A simple JSON deserializer and serializer for Node.js and the browser using TypeScript decorators.",
   "keywords": [
+    "convert",
+    "decorators",
     "json",
+    "json-convert",
+    "jsonconvert",
     "parser",
     "serializer",
-    "typescript",
-    "decorators",
-    "convert",
-    "jsonconvert",
-    "json-convert"
+    "typescript"
   ],
   "homepage": "https://github.com/Unnoen/UntypedJSON",
+  "bugs": {
+    "url": "https://github.com/Unnoen/UntypedJSON/issues"
+  },
+  "license": "MIT",
+  "author": "Unnoen",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Unnoen/UntypedJSON.git"
   },
-  "bugs": {
-    "url": "https://github.com/Unnoen/UntypedJSON/issues"
-  },
-  "main": "./dist/untypedjson.umd.cjs",
-  "module": "./dist/untypedjson.js",
-  "types": "./dist/untypedjson.d.ts",
-  "exports": {
-    ".": {
-      "import": "./dist/untypedjson.js",
-      "require": "./dist/untypedjson.umd.cjs"
-    }
-  },
   "files": [
     "dist"
   ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.cts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./package.json": "./package.json"
+  },
   "scripts": {
-    "build": "vite build",
+    "build": "tsdown",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "lint": "eslint src --ext .ts",
-    "lint:fix": "eslint src --ext .ts --fix",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p test/tsconfig.json",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "prepublishOnly": "yarn build"
   },
   "devDependencies": {
-    "@types/node": "^20.14.12",
-    "@vitest/coverage-v8": "^2.0.4",
-    "eslint": "^8.57.0",
-    "eslint-config-canonical": "^42.8.1",
-    "eslint-import-resolver-typescript": "^3.6.1",
-    "typescript": "^5.5.4",
-    "vite": "^5.3.4",
-    "vite-plugin-dts": "^4.0.0-beta.1",
-    "vitest": "^2.0.4"
+    "@arethetypeswrong/core": "^0.18.5",
+    "@types/node": "^26.5.1",
+    "@vitest/coverage-v8": "^5.0.0",
+    "oxfmt": "^0.68.0",
+    "oxlint": "^1.83.0",
+    "oxlint-tsgolint": "^7.0.2001",
+    "publint": "^0.3.24",
+    "tsdown": "^0.23.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.0",
+    "vitest": "^5.0.0"
   },
-  "resolutions": {
-    "semver": "^7.5.2"
-  }
+  "packageManager": "yarn@4.18.0"
 }
