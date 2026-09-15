@@ -1,15 +1,19 @@
+import { GetOrCreateClassMetaData } from "./helpers";
 import {
-    GetOrCreateClassMetaData,
-} from './helpers';
-import {
-    type DeserializeOptions,
-    type DeserializeType,
-    type IJsonClassMetadata,
-    type IJsonPropertyMetadata,
-    JsonType,
-    PropertyNullability,
-    type SerializeOptions,
-} from './types';
+  type DeserializeOptions,
+  type DeserializeType,
+  type IJsonClassMetadata,
+  type IJsonPropertyMetadata,
+  JsonType,
+  PropertyNullability,
+  type SerializeOptions,
+} from "./types";
+
+type JsonRecord = Record<string, any>;
+
+const describeType = (type: unknown): string => {
+  return typeof type === "function" ? type.name : String(type);
+};
 
 /**
  * Verifies that the JSON object has all the required properties.
@@ -20,27 +24,24 @@ import {
  * @throws {ReferenceError} If the property is not defined in the JSON.
  * @throws {TypeError} If the property is null and nullability mode is MAP.
  */
-const verifyNullability = (propertyKey: string, properties: IJsonPropertyMetadata, json: object): void => {
-    const {
-        nullabilityMode,
-        jsonProperty,
-    } = properties;
+const verifyNullability = (propertyKey: string, properties: IJsonPropertyMetadata, json: JsonRecord): void => {
+  const { nullabilityMode, jsonProperty } = properties;
 
-    if (nullabilityMode === PropertyNullability.IGNORE && (json[jsonProperty] === null || json[jsonProperty] === undefined)) {
-        return;
-    }
+  if (nullabilityMode === PropertyNullability.IGNORE && (json[jsonProperty] === null || json[jsonProperty] === undefined)) {
+    return;
+  }
 
-    if (nullabilityMode === PropertyNullability.PASS && (json[jsonProperty] === null || json[jsonProperty] === undefined)) {
-        return;
-    }
+  if (nullabilityMode === PropertyNullability.PASS && (json[jsonProperty] === null || json[jsonProperty] === undefined)) {
+    return;
+  }
 
-    if (nullabilityMode === PropertyNullability.MAP && json[jsonProperty] === null) {
-        throw new TypeError(`Property ${jsonProperty} is not a ${properties.type}. It is null.`);
-    }
+  if (nullabilityMode === PropertyNullability.MAP && json[jsonProperty] === null) {
+    throw new TypeError(`Property ${jsonProperty} is not a ${describeType(properties.type)}. It is null.`);
+  }
 
-    if (!json.hasOwnProperty(jsonProperty)) {
-        throw new ReferenceError(`Property ${jsonProperty} is not defined in the JSON.\r\n${JSON.stringify(json, null, 4)}`);
-    }
+  if (!Object.prototype.hasOwnProperty.call(json, jsonProperty)) {
+    throw new ReferenceError(`Property ${jsonProperty} is not defined in the JSON.\r\n${JSON.stringify(json, null, 4)}`);
+  }
 };
 
 /**
@@ -52,70 +53,69 @@ const verifyNullability = (propertyKey: string, properties: IJsonPropertyMetadat
  * @returns {void}
  * @throws {TypeError} If the type is incorrect or the property is an array of multiple types.
  */
-const verifyType = (propertyKey: string, properties: IJsonPropertyMetadata, json: object, inferredType?: string): void => {
-    const {
-        jsonProperty,
-        nullabilityMode,
-    } = properties;
+const verifyType = (propertyKey: string, properties: IJsonPropertyMetadata, json: JsonRecord, inferredType?: string): void => {
+  const { jsonProperty, nullabilityMode } = properties;
 
-    let type = properties.type;
+  let type: DeserializeType | string | undefined = properties.type;
 
-    if (type === undefined && inferredType === undefined) {
-        throw new TypeError(`Property ${propertyKey} does not have a type and cannot be inferred from the default value.`);
+  if (type === undefined && inferredType === undefined) {
+    throw new TypeError(`Property ${propertyKey} does not have a type and cannot be inferred from the default value.`);
+  }
+
+  if (type === JsonType.ANY && inferredType === undefined) {
+    return;
+  }
+
+  if (inferredType !== undefined && type === undefined) {
+    type = inferredType;
+  }
+
+  if ((typeof json[jsonProperty] === "undefined" || json[jsonProperty] === null) && nullabilityMode === PropertyNullability.IGNORE) {
+    return;
+  }
+
+  if (Array.isArray(type)) {
+    if (!Array.isArray(json[jsonProperty])) {
+      throw new TypeError(`Property ${jsonProperty} is not an array. It is a ${typeof json[jsonProperty]}.`);
     }
 
-    if (type === JsonType.ANY && inferredType === undefined) {
-        return;
+    if (type.length !== 1) {
+      throw new TypeError(`Property ${jsonProperty} is an array of multiple types. This is not supported.`);
     }
 
-    if (inferredType !== undefined && type === undefined) {
-        type = inferredType as DeserializeType;
+    const arrayType = type[0];
+    if (arrayType === JsonType.ANY) {
+      return;
     }
 
-    if ((typeof json[jsonProperty] === 'undefined' || json[jsonProperty] === null) && nullabilityMode === (PropertyNullability.IGNORE || PropertyNullability.PASS)) {
-        return;
+    for (const item of json[jsonProperty]) {
+      if ((typeof item !== arrayType && typeof arrayType !== "function") || (typeof arrayType === "function" && typeof item !== "object")) {
+        throw new TypeError(`Property ${jsonProperty} is not an array of ${describeType(arrayType)}. It is an array of ${typeof item}.`);
+      }
     }
 
-    if (Array.isArray(type)) {
-        if (!Array.isArray(json[jsonProperty])) {
-            throw new TypeError(`Property ${jsonProperty} is not an array. It is a ${typeof json[jsonProperty]}.`);
-        }
+    return;
+  }
 
-        if (type.length !== 1) {
-            throw new TypeError(`Property ${jsonProperty} is an array of multiple types. This is not supported.`);
-        }
-
-        const arrayType = type[0];
-        if (arrayType === JsonType.ANY) {
-            return;
-        }
-
-        for (const item of json[jsonProperty]) {
-            if (typeof item !== arrayType && typeof arrayType !== 'function' || typeof arrayType === 'function' && typeof item !== 'object') {
-                throw new TypeError(`Property ${jsonProperty} is not an array of ${arrayType}. It is an array of ${typeof item}.`);
-            }
-        }
-
-        return;
+  if (typeof type === "function" && Object.getPrototypeOf(type.prototype).constructor.name === "JsonConverter") {
+    if (typeof type.prototype.Deserialize !== "function" || typeof type.prototype.Serialize !== "function") {
+      throw new TypeError(`Property ${propertyKey} is a JsonConverter without a Serialize and/or Deserialize method.`);
     }
 
-    if (typeof type === 'function' && Object.getPrototypeOf(type.prototype).constructor.name === 'JsonConverter') {
-        if (typeof type.prototype.Deserialize !== 'function' || typeof type.prototype.Serialize !== 'function') {
-            throw new TypeError(`Property ${propertyKey} is a JsonConverter without a Serialize and/or Deserialize method.`);
-        }
+    return;
+  }
 
-        return;
-    }
+  if (typeof type === "function" && typeof json[jsonProperty] !== "object") {
+    throw new TypeError(`Property ${jsonProperty} is not an object. It is a ${typeof json[jsonProperty]}.`);
+  } else if (typeof type === "function" && typeof json[jsonProperty] === "object") {
+    return;
+  }
 
-    if (typeof type === 'function' && typeof json[jsonProperty] !== 'object') {
-        throw new TypeError(`Property ${jsonProperty} is not an object. It is a ${typeof json[jsonProperty]}.`);
-    } else if (typeof type === 'function' && typeof json[jsonProperty] === 'object') {
-        return;
-    }
-
-    if (type !== typeof json[jsonProperty] && type !== JsonType.ANY) {
-        throw new TypeError(`Property ${jsonProperty} is not a ${type}${inferredType ? ' (inferred)' : ''}. It is a ${typeof json[jsonProperty]}.`);
-    }
+  if (type !== typeof json[jsonProperty] && type !== JsonType.ANY) {
+    throw new TypeError(
+      `Property ${jsonProperty} is not a ${describeType(type)}${inferredType ? " (inferred)" : ""}. It is a ${typeof json[jsonProperty]}.`,
+    );
+  }
 };
 
 /**
@@ -128,60 +128,62 @@ const verifyType = (propertyKey: string, properties: IJsonPropertyMetadata, json
  * @param {DeserializeOptions | SerializeOptions} options The options for deserialization or serialization.
  * @returns {void}
  */
-const mapObjectProperty = (propertyKey: string, properties: IJsonPropertyMetadata, fromObject: any, toObject: any, serialize: boolean = false, options?: DeserializeOptions | SerializeOptions): void => {
-    const {
-        jsonProperty,
-        array,
-        nested,
-        classType,
-        type,
-        nullabilityMode,
-    } = properties;
+const mapObjectProperty = (
+  propertyKey: string,
+  properties: IJsonPropertyMetadata,
+  fromObject: any,
+  toObject: any,
+  serialize: boolean = false,
+  options?: DeserializeOptions | SerializeOptions,
+): void => {
+  const { jsonProperty, array, nested, classType, type, nullabilityMode } = properties;
 
-    const fromKey = serialize ? propertyKey : jsonProperty;
-    const toKey = serialize ? jsonProperty : propertyKey;
+  const fromKey = serialize ? propertyKey : jsonProperty;
+  const toKey = serialize ? jsonProperty : propertyKey;
 
-    if (!serialize) {
-        const inferredType = toObject[toKey] === null || toObject[toKey] === undefined ? undefined : typeof toObject[toKey];
-        verifyType(propertyKey, properties, fromObject, inferredType);
-    }
+  if (!serialize) {
+    const inferredType = toObject[toKey] === null || toObject[toKey] === undefined ? undefined : typeof toObject[toKey];
+    verifyType(propertyKey, properties, fromObject, inferredType);
+  }
 
-    if (typeof type === 'function' && typeof type.prototype.Deserialize === 'function') {
-        toObject[toKey] = type.prototype.Deserialize(fromObject[fromKey]);
-        return;
-    } else if (typeof type === 'function' && typeof type.prototype.Serialize === 'function') {
-        fromObject[toKey] = type.prototype.Serialize(fromObject[fromKey]);
-        return;
-    }
+  if (typeof type === "function" && typeof type.prototype.Deserialize === "function") {
+    toObject[toKey] = type.prototype.Deserialize(fromObject[fromKey]);
+    return;
+  } else if (typeof type === "function" && typeof type.prototype.Serialize === "function") {
+    fromObject[toKey] = type.prototype.Serialize(fromObject[fromKey]);
+    return;
+  }
 
-    if (nested) {
-        if (array) {
-            toObject[toKey] = fromObject[fromKey].map((item: any) => {
-                return serialize ? SerializeObject(item, options) : DeserializeObject(item, classType, options);
-            });
-        } else {
-            toObject[toKey] = serialize ? SerializeObject(fromObject[fromKey], options) : DeserializeObject(fromObject[fromKey], classType, options);
-        }
-    } else if (array) {
-        if (classType === undefined) {
-            if (nullabilityMode === PropertyNullability.IGNORE && (fromObject[fromKey] === null || fromObject[fromKey] === undefined)) {
-                return;
-            }
-
-            toObject[toKey] = fromObject[fromKey];
-            return;
-        }
-
-        toObject[toKey] = fromObject[fromKey].map((item: any) => {
-            return serialize ? SerializeObject(item) : DeserializeObject(item, classType);
-        });
+  if (nested) {
+    if (array) {
+      toObject[toKey] = fromObject[fromKey].map((item: any) => {
+        return serialize ? SerializeObject(item, options) : DeserializeObject(item, classType!, options);
+      });
     } else {
-        if (nullabilityMode === PropertyNullability.IGNORE && (fromObject[fromKey] === null || fromObject[fromKey] === undefined)) {
-            return;
-        }
-
-        toObject[toKey] = fromObject[fromKey];
+      toObject[toKey] = serialize
+        ? SerializeObject(fromObject[fromKey], options)
+        : DeserializeObject(fromObject[fromKey], classType!, options);
     }
+  } else if (array) {
+    if (classType === undefined) {
+      if (nullabilityMode === PropertyNullability.IGNORE && (fromObject[fromKey] === null || fromObject[fromKey] === undefined)) {
+        return;
+      }
+
+      toObject[toKey] = fromObject[fromKey];
+      return;
+    }
+
+    toObject[toKey] = fromObject[fromKey].map((item: any) => {
+      return serialize ? SerializeObject(item) : DeserializeObject(item, classType);
+    });
+  } else {
+    if (nullabilityMode === PropertyNullability.IGNORE && (fromObject[fromKey] === null || fromObject[fromKey] === undefined)) {
+      return;
+    }
+
+    toObject[toKey] = fromObject[fromKey];
+  }
 };
 
 /**
@@ -194,113 +196,118 @@ const mapObjectProperty = (propertyKey: string, properties: IJsonPropertyMetadat
  * @throws {TypeError} If the JSON object is not an object or string.
  * @throws {ReferenceError} If the property is not defined in the JSON.
  */
-export const DeserializeObject = <T>(json: object | string, classReference: new() => T, options?: DeserializeOptions): T => {
-    const jsonObject: object = typeof json === 'string' ? JSON.parse(json) : json;
+export const DeserializeObject = <T extends object>(
+  json: object | string,
+  classReference: new () => T,
+  options?: DeserializeOptions,
+): T => {
+  const jsonObject: JsonRecord = typeof json === "string" ? JSON.parse(json) : json;
 
-    if (typeof jsonObject !== 'object') {
-        throw new TypeError('json is not an object or string.');
+  if (typeof jsonObject !== "object") {
+    throw new TypeError("json is not an object or string.");
+  }
+
+  const instance = new classReference();
+  const instanceRecord = instance as JsonRecord;
+
+  let classConstructor = classReference;
+
+  while (classConstructor !== null && classConstructor?.prototype !== Object.prototype) {
+    const classMetadata: IJsonClassMetadata = GetOrCreateClassMetaData(classConstructor);
+
+    for (const mixin of classMetadata.mixins) {
+      const mixinObject = DeserializeObject(jsonObject, mixin, options);
+      Object.assign(instance, mixinObject);
+
+      const mixinKeys = Object.getOwnPropertyNames(mixin.prototype);
+      for (const mixinKey of mixinKeys) {
+        const descriptor = Object.getOwnPropertyDescriptor(mixin.prototype, mixinKey);
+        if (descriptor !== undefined && mixinKey !== "constructor") {
+          Object.defineProperty(instance, mixinKey, descriptor);
+        }
+      }
     }
 
-    const instance = new classReference();
+    const propertyKeys = Object.keys(classMetadata.properties);
 
-    let classConstructor = classReference;
-
-    while (classConstructor !== null && classConstructor?.prototype !== Object.prototype) {
-        const classMetadata: IJsonClassMetadata = GetOrCreateClassMetaData(classConstructor);
-
-        for (const mixin of classMetadata.mixins) {
-            const mixinObject = DeserializeObject(jsonObject, mixin, options);
-            Object.assign(instance, mixinObject);
-
-            const mixinKeys = Object.getOwnPropertyNames(mixin.prototype);
-            for (const mixinKey of mixinKeys) {
-                const descriptor = Object.getOwnPropertyDescriptor(mixin.prototype, mixinKey);
-                if (descriptor !== undefined && mixinKey !== 'constructor') {
-                    Object.defineProperty(instance, mixinKey, descriptor);
-                }
-            }
-        }
-
-        const propertyKeys = Object.keys(classMetadata?.properties);
-
-        for (const propertyKey of propertyKeys) {
-            classMetadata.properties[propertyKey].nullabilityMode ??= classMetadata.options?.defaultNullabilityMode ?? PropertyNullability.MAP;
-            verifyNullability(propertyKey, classMetadata.properties[propertyKey], jsonObject);
-            mapObjectProperty(propertyKey, classMetadata.properties[propertyKey], jsonObject, instance, false, options);
-        }
-
-        if (classConstructor?.prototype !== undefined) {
-            if (classMetadata.options?.mapClassProperties || options?.mapClassProperties) {
-                const classProperties = Object.keys(instance);
-
-                for (const classProperty of classProperties) {
-                    if (!propertyKeys.includes(classProperty)) {
-                        const propertyMetadata: IJsonPropertyMetadata = {
-                            array: Array.isArray(instance[classProperty]),
-                            jsonProperty: classProperty,
-                            nested: false,
-                            nullabilityMode: classMetadata.options?.defaultNullabilityMode ?? PropertyNullability.MAP,
-                            type: JsonType.ANY,
-                        };
-
-                        verifyNullability(classProperty, propertyMetadata, jsonObject);
-                        mapObjectProperty(classProperty, propertyMetadata, jsonObject, instance, false, options);
-                    }
-                }
-            }
-
-            if (classMetadata.options?.passUnknownProperties || options?.passUnknownProperties) {
-                const unknownProperties = Object.keys(jsonObject).filter((key) => {
-                    return !Object.values(classMetadata.properties).some((property) => {
-                        return property.jsonProperty === key;
-                    });
-                });
-
-                for (const unknownProperty of unknownProperties) {
-                    instance[unknownProperty] = jsonObject[unknownProperty];
-                }
-            }
-        }
-
-        classConstructor = Object.getPrototypeOf(classConstructor);
+    for (const propertyKey of propertyKeys) {
+      classMetadata.properties[propertyKey].nullabilityMode ??= classMetadata.options?.defaultNullabilityMode ?? PropertyNullability.MAP;
+      verifyNullability(propertyKey, classMetadata.properties[propertyKey], jsonObject);
+      mapObjectProperty(propertyKey, classMetadata.properties[propertyKey], jsonObject, instance, false, options);
     }
 
-    return instance;
+    if (classConstructor?.prototype !== undefined) {
+      if (classMetadata.options?.mapClassProperties || options?.mapClassProperties) {
+        const classProperties = Object.keys(instance);
+
+        for (const classProperty of classProperties) {
+          if (!propertyKeys.includes(classProperty)) {
+            const propertyMetadata: IJsonPropertyMetadata = {
+              array: Array.isArray(instanceRecord[classProperty]),
+              jsonProperty: classProperty,
+              nested: false,
+              nullabilityMode: classMetadata.options?.defaultNullabilityMode ?? PropertyNullability.MAP,
+              type: JsonType.ANY,
+            };
+
+            verifyNullability(classProperty, propertyMetadata, jsonObject);
+            mapObjectProperty(classProperty, propertyMetadata, jsonObject, instance, false, options);
+          }
+        }
+      }
+
+      if (classMetadata.options?.passUnknownProperties || options?.passUnknownProperties) {
+        const unknownProperties = Object.keys(jsonObject).filter((key) => {
+          return !Object.values(classMetadata.properties).some((property) => {
+            return property.jsonProperty === key;
+          });
+        });
+
+        for (const unknownProperty of unknownProperties) {
+          instanceRecord[unknownProperty] = jsonObject[unknownProperty];
+        }
+      }
+    }
+
+    classConstructor = Object.getPrototypeOf(classConstructor);
+  }
+
+  return instance;
 };
 
 /**
  * Serializes an instance of a class into a JSON object.
- * @template T
- * @param {T} instance The instance of the class to serialize.
+ * @param {object} instance The instance of the class to serialize.
  * @param {SerializeOptions} options The options for serialization.
  * @returns {object} The serialized JSON object.
  */
-export const SerializeObject = <T>(instance: T, options?: SerializeOptions): object => {
-    const json: object = {};
+export const SerializeObject = (instance: object, options?: SerializeOptions): object => {
+  const json: JsonRecord = {};
+  const instanceRecord = instance as JsonRecord;
 
-    let classConstructor = instance.constructor;
+  let classConstructor = instance.constructor;
 
-    while (classConstructor !== null && classConstructor?.prototype !== Object.prototype) {
-        const classMetadata: IJsonClassMetadata = GetOrCreateClassMetaData(classConstructor);
+  while (classConstructor !== null && classConstructor?.prototype !== Object.prototype) {
+    const classMetadata: IJsonClassMetadata = GetOrCreateClassMetaData(classConstructor);
 
-        const propertyKeys = Object.keys(classMetadata?.properties);
+    const propertyKeys = Object.keys(classMetadata.properties);
 
-        for (const propertyKey of propertyKeys) {
-            mapObjectProperty(propertyKey, classMetadata.properties[propertyKey], instance, json, true, options);
-        }
-
-        if (options?.passUnknownProperties && classConstructor === instance.constructor) {
-            const unknownProperties = Object.keys(instance).filter((key) => {
-                return !propertyKeys.includes(key);
-            });
-
-            for (const unknownProperty of unknownProperties) {
-                json[unknownProperty] = instance[unknownProperty];
-            }
-        }
-
-        classConstructor = Object.getPrototypeOf(classConstructor);
+    for (const propertyKey of propertyKeys) {
+      mapObjectProperty(propertyKey, classMetadata.properties[propertyKey], instance, json, true, options);
     }
 
-    return json;
+    if (options?.passUnknownProperties && classConstructor === instance.constructor) {
+      const unknownProperties = Object.keys(instance).filter((key) => {
+        return !propertyKeys.includes(key);
+      });
+
+      for (const unknownProperty of unknownProperties) {
+        json[unknownProperty] = instanceRecord[unknownProperty];
+      }
+    }
+
+    classConstructor = Object.getPrototypeOf(classConstructor);
+  }
+
+  return json;
 };
