@@ -1,6 +1,4 @@
-import {
-    type JsonType,
-} from './types';
+import { type JsonType } from "./types";
 
 /**
  * A base class for JSON converters.
@@ -27,17 +25,17 @@ import {
  * }
  */
 export abstract class JsonConverter<T> {
-    /**
-     * Serializes a value into a JSON object.
-     * @param {T} value
-     * @returns {any}
-     */
-    public abstract Serialize (value: T): any;
+  /**
+   * Serializes a value into a JSON object.
+   * @param {T} value
+   * @returns {any}
+   */
+  public abstract Serialize(value: T): any;
 
-    /**
-     * Deserializes a JSON object into a value.
-     * @param value
-     * @returns {T}
-     */
-    public abstract Deserialize (value: JsonType): T;
+  /**
+   * Deserializes a JSON object into a value.
+   * @param value
+   * @returns {T}
+   */
+  public abstract Deserialize(value: JsonType): T;
 }

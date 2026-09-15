@@ -1,8 +1,9 @@
 {
-    "extends": "../tsconfig.json",
-    "compilerOptions": {
-        "types": ["vitest/globals"]
-    },
-    "include": ["**/*.test.ts", "**/*.ts"],
-    "exclude": ["node_modules", "../lib"]
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["vitest/globals"],
+    "strictPropertyInitialization": false
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules"]
 }

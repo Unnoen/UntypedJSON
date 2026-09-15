@@ -1,11 +1,17 @@
-import {
-    type IJsonClassMetadata,
-} from './types';
+import { type BuiltInConstructorType, type IJsonClassMetadata, type IJsonPropertyMetadata } from "./types";
 
 /**
  * A unique symbol representing the key for accessing metadata in an object.
  */
-export const MetadataKey = Symbol('UntypedJSONMetadata');
+export const MetadataKey = Symbol("UntypedJSONMetadata");
+
+export type MetadataCarrier = {
+  [MetadataKey]?: IJsonClassMetadata;
+};
+
+const hasClassMetaData = (constructor: Function): constructor is Function & Required<MetadataCarrier> => {
+  return Object.prototype.hasOwnProperty.call(constructor, MetadataKey);
+};
 
 /**
  * Retrieves or creates metadata for a class.
@@ -13,11 +19,17 @@ export const MetadataKey = Symbol('UntypedJSONMetadata');
  * @returns {IJsonClassMetadata} - The class metadata.
  */
 export const GetOrCreateClassMetaData = (constructor: Function): IJsonClassMetadata => {
-    return constructor.hasOwnProperty(MetadataKey) ? constructor[MetadataKey] : Object.create({
-        mixins: [],
-        options: {},
-        properties: Object.create(null),
-    });
+  if (hasClassMetaData(constructor)) {
+    return constructor[MetadataKey];
+  }
+
+  const properties: Record<string, IJsonPropertyMetadata> = Object.create(null);
+
+  return {
+    mixins: [],
+    options: {},
+    properties,
+  };
 };
 
 /**
@@ -25,6 +37,6 @@ export const GetOrCreateClassMetaData = (constructor: Function): IJsonClassMetad
  * @param {any} type - The type to check.
  * @returns {boolean} - True if the given type is a built-in type, false otherwise.
  */
-export const isBuiltInType = (type: any): boolean => {
-    return type === String || type === Number || type === Boolean;
+export const isBuiltInType = (type: any): type is BuiltInConstructorType => {
+  return type === String || type === Number || type === Boolean;
 };

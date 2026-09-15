@@ -1,7 +1,4 @@
-/* eslint-disable @typescript-eslint/no-shadow */
-import {
-    type JsonConverter,
-} from './converters';
+import { type JsonConverter } from "./converters";
 
 /**
  * Represents the options for deserializing an object.
@@ -10,8 +7,8 @@ import {
  * @property {boolean} [passUnknownProperties=false] - Determines whether unknown properties should be passed or ignored during deserialization from JSON.
  */
 export type DeserializeOptions = {
-    mapClassProperties?: boolean,
-    passUnknownProperties?: boolean,
+  mapClassProperties?: boolean;
+  passUnknownProperties?: boolean;
 };
 
 /**
@@ -19,7 +16,7 @@ export type DeserializeOptions = {
  * @property {boolean} [passUnknownProperties=false] - Determines whether unknown properties should be passed or ignored during serialization to JSON.
  */
 export type SerializeOptions = {
-    passUnknownProperties?: boolean,
+  passUnknownProperties?: boolean;
 };
 
 /**
@@ -31,7 +28,15 @@ export type BuiltInConstructorType = StringConstructor | NumberConstructor | Boo
  * The type the JSON property is deserialized to.
  * This can be a primitive type using JsonType, a class, an array of either, or a custom JsonConverter.
  */
-export type DeserializeType = Array<JsonConverter<any>> | Array<new() => any> | JsonConverter<any> | JsonType | JsonType[] | (new() => any) | BuiltInConstructorType | BuiltInConstructorType[];
+export type DeserializeType =
+  | Array<JsonConverter<any>>
+  | Array<new () => any>
+  | JsonConverter<any>
+  | JsonType
+  | JsonType[]
+  | (new () => any)
+  | BuiltInConstructorType
+  | BuiltInConstructorType[];
 
 /**
  * The type of the constructor.
@@ -48,12 +53,12 @@ export type Constructor<T = {}> = new (...args: any[]) => T;
  * @property {Array<new() => any> | JsonType | JsonType[] | (new() => any)} type - The type of the property.
  */
 export type IJsonPropertyMetadata = {
-    array: boolean,
-    classType?: new() => any,
-    jsonProperty: string,
-    nested: boolean,
-    nullabilityMode?: PropertyNullability,
-    type?: DeserializeType,
+  array: boolean;
+  classType?: new () => any;
+  jsonProperty: string;
+  nested: boolean;
+  nullabilityMode?: PropertyNullability;
+  type?: DeserializeType;
 };
 
 /**
@@ -63,21 +68,22 @@ export type IJsonPropertyMetadata = {
  * This means you don't need to use @JsonProperty if the property name is the same as the class name.
  */
 export type IJsonClassOptions = {
-    defaultNullabilityMode?: PropertyNullability,
-    mapClassProperties?: boolean,
-    passUnknownProperties?: boolean,
+  defaultNullabilityMode?: PropertyNullability;
+  mapClassProperties?: boolean;
+  passUnknownProperties?: boolean;
 };
 
 /**
  * The metadata for a JSON class.
  * This is used to store the properties and mixins of a class.
  * @property {Array<new() => any>} mixins - The mixins of the class.
- * @property {Map<string, IJsonPropertyMetadata>} properties - The properties of the class.
+ * @property {IJsonClassOptions} options - The options of the class.
+ * @property {Record<string, IJsonPropertyMetadata>} properties - The properties of the class, keyed by property name.
  */
 export type IJsonClassMetadata = {
-    mixins?: Array<new() => any>,
-    options?: IJsonClassOptions,
-    properties?: Map<string, IJsonPropertyMetadata>,
+  mixins: Array<new () => any>;
+  options: IJsonClassOptions;
+  properties: Record<string, IJsonPropertyMetadata>;
 };
 
 /**
@@ -88,9 +94,9 @@ export type IJsonClassMetadata = {
  * @property {number} PASS - Pass null values.
  */
 export enum PropertyNullability {
-    MAP = 0,
-    IGNORE = 1,
-    PASS = 2
+  MAP = 0,
+  IGNORE = 1,
+  PASS = 2,
 }
 
 /**
@@ -103,11 +109,11 @@ export enum PropertyNullability {
  * @property {string} ANY - Any type.
  */
 export enum JsonType {
-    ANY = 'any',
-    BOOLEAN = 'boolean',
-    NUMBER = 'number',
-    OBJECT = 'object',
-    STRING = 'string'
+  ANY = "any",
+  BOOLEAN = "boolean",
+  NUMBER = "number",
+  OBJECT = "object",
+  STRING = "string",
 }
 
 // We export these as constants if users want to import them directly.
