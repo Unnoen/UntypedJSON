@@ -621,7 +621,7 @@ describe("JsonProperty Nullability Tests", () => {
 
     expect(() => {
       DeserializeObject({}, TestClass);
-    }).toThrow("Property t is not defined in the JSON.\r\n{}");
+    }).toThrow("Property t is not defined in the JSON.");
   });
 });
 

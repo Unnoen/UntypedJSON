@@ -64,6 +64,7 @@ v3 is a breaking release. Most code needs no changes, but read these if you use 
 - **`@JsonOptions` now applies when serializing.** `passUnknownProperties` was ignored by `SerializeObject`, and `defaultNullabilityMode` only took effect once the class had been deserialized.
 - **Overriding an inherited `@JsonProperty` now replaces it.** Previously the parent's mapping was still required when deserializing and still written when serializing.
 - **`passUnknownProperties` ignores `__proto__`.** Previously a `__proto__` key in the JSON could replace the prototype of the deserialized object.
+- **Missing property errors no longer include the JSON.** It could contain sensitive values that ended up in logs.
 - **TC39 standard decorators are supported** alongside legacy ones. See [Decorator modes](#decorator-modes).
 
 ## Usage

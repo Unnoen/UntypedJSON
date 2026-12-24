@@ -627,3 +627,16 @@ describe("Standard decorators: unsafe unknown keys", () => {
     expect(SerializeObject(deserialized, { passUnknownProperties: true })).toStrictEqual(json);
   });
 });
+
+describe("Standard decorators: missing property errors", () => {
+  it("should not include the JSON", () => {
+    class TestClass {
+      @JsonProperty("t", JsonType.STRING)
+      public test: string;
+    }
+
+    expect(() => {
+      DeserializeObject({ password: "secret" }, TestClass);
+    }).toThrow(/^Property t is not defined in the JSON\.$/);
+  });
+});

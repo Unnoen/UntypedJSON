@@ -49,7 +49,7 @@ const verifyNullability = (properties: IJsonPropertyMetadata, json: JsonRecord):
   }
 
   if (!Object.prototype.hasOwnProperty.call(json, jsonProperty)) {
-    throw new ReferenceError(`Property ${jsonProperty} is not defined in the JSON.\r\n${JSON.stringify(json, null, 4)}`);
+    throw new ReferenceError(`Property ${jsonProperty} is not defined in the JSON.`);
   }
 };
 
