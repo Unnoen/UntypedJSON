@@ -67,6 +67,7 @@ v3 is a breaking release. Most code needs no changes, but read these if you use 
 - **Missing property errors no longer include the JSON.** It could contain sensitive values that ended up in logs.
 - **The ESM and CJS builds can be used together.** Previously, decorating a class with one and deserializing it with the other silently gave an empty object.
 - **`@JsonProperty` throws on members it can't map**, such as static members, and methods or private members with standard decorators. Previously these were silently ignored.
+- **Classes can reference themselves** with `() => MyClass`. This is required with standard decorators, where using the class directly throws. See [Nested Classes](#nested-classes).
 - **TC39 standard decorators are supported** alongside legacy ones. See [Decorator modes](#decorator-modes).
 
 ## Usage
@@ -229,6 +230,20 @@ const company = DeserializeObject(jsonString, Company);
 console.log(company.name); // ACME Inc.
 console.log(company.employees[0].name); // John Doe
 ```
+
+If a class references itself, or a class defined later, wrap it in an arrow function:
+
+```ts
+class Category {
+  @JsonProperty("n", JsonType.STRING)
+  public name: string;
+
+  @JsonProperty("sub", [() => Category])
+  public subcategories: Category[];
+}
+```
+
+It must be an arrow function, not a regular `function`.
 
 ### Extending Classes
 

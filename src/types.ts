@@ -30,6 +30,12 @@ export type BuiltInConstructorType = StringConstructor | NumberConstructor | Boo
 export type ConverterConstructor = new () => JsonConverter<any>;
 
 /**
+ * An arrow function returning a class, for classes that are not defined yet when the decorator runs.
+ * This allows a class to reference itself, or two classes to reference each other.
+ */
+export type TypeReference = () => new () => any;
+
+/**
  * The type the JSON property is deserialized to.
  * This can be a primitive type using JsonType, a class, an array of either, or a custom JsonConverter.
  */
@@ -40,6 +46,8 @@ export type DeserializeType =
   | JsonType
   | JsonType[]
   | (new () => any)
+  | TypeReference
+  | TypeReference[]
   | BuiltInConstructorType
   | BuiltInConstructorType[];
 
@@ -57,6 +65,7 @@ export type Constructor<T = {}> = new (...args: any[]) => T;
  * @property {JsonConverter} converter - The converter instance, if the property uses one.
  * @property {string} jsonProperty - The name of the property in the JSON.
  * @property {boolean} nested - Whether the property is a nested object.
+ * @property {Function} resolve - Returns the metadata of the referenced class, if the type is a TypeReference.
  * @property {Array<new() => any> | JsonType | JsonType[] | (new() => any)} type - The type of the property.
  */
 export type IJsonPropertyMetadata = {
@@ -67,6 +76,7 @@ export type IJsonPropertyMetadata = {
   jsonProperty: string;
   nested: boolean;
   nullabilityMode?: PropertyNullability;
+  resolve?: () => IJsonPropertyMetadata;
   type?: DeserializeType;
 };
 

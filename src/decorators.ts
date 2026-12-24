@@ -10,6 +10,7 @@ import {
   type IJsonPropertyMetadata,
   JsonType,
   type PropertyNullability,
+  type TypeReference,
 } from "./types";
 
 const builtInToJsonType = (type: BuiltInConstructorType): JsonType => {
@@ -24,6 +25,10 @@ const builtInToJsonType = (type: BuiltInConstructorType): JsonType => {
       return JsonType.BOOLEAN;
     }
   }
+};
+
+const isTypeReference = (value: unknown): value is TypeReference => {
+  return typeof value === "function" && value.prototype === undefined;
 };
 
 const isConverterConstructor = (value: unknown): value is ConverterConstructor => {
@@ -98,6 +103,26 @@ const buildPropertyMetadata = (
     };
   }
 
+  if (isTypeReference(candidate)) {
+    let resolved: IJsonPropertyMetadata | undefined;
+
+    const resolve = (): IJsonPropertyMetadata => {
+      if (resolved === undefined) {
+        const target = candidate();
+
+        if (typeof target !== "function" || isTypeReference(target)) {
+          throw new TypeError(`Property ${jsonProperty} has a type reference that does not return a class.`);
+        }
+
+        resolved = buildPropertyMetadata(jsonProperty, array ? [target] : target, nullabilityMode);
+      }
+
+      return resolved;
+    };
+
+    return { array, jsonProperty, nested: true, nullabilityMode, resolve, type };
+  }
+
   const nested = typeof candidate === "function";
 
   return {
@@ -128,6 +153,7 @@ const registerProperty = (constructor: Function & MetadataCarrier, propertyKey: 
  * @param {string} jsonProperty The name of the property in the JSON.
  * @param {DeserializeType} [type] The type of the property.
  * Can be a primitive type, a class, an array of either, or a JsonConverter.
+ * Use an arrow function returning the class if it is not defined yet, such as when a class references itself.
  * Optional if a default value is provided, as it will infer the type from the default value.
  * @param {PropertyNullability} [nullabilityMode] The nullability mode of the property.
  * Defaults to PropertyNullability.MAP.

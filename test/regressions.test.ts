@@ -726,3 +726,84 @@ describe("JsonProperty targets", () => {
     expect(Object.getOwnPropertySymbols(Object)).toEqual([]);
   });
 });
+
+const missingReference: any = () => undefined;
+
+describe("type references", () => {
+  it("should support a class that references itself", () => {
+    class TreeNode {
+      @JsonProperty("v", Number)
+      public value: number;
+
+      @JsonProperty("next", () => TreeNode, PropertyNullability.IGNORE)
+      public next: TreeNode | null = null;
+
+      @JsonProperty("children", [() => TreeNode], PropertyNullability.IGNORE)
+      public children: TreeNode[] = [];
+    }
+
+    const deserialized = DeserializeObject({ children: [{ v: 2 }], next: { v: 3 }, v: 1 }, TreeNode);
+
+    expect(deserialized.next).toBeInstanceOf(TreeNode);
+    expect(deserialized.next?.value).toBe(3);
+    expect(deserialized.children[0]).toBeInstanceOf(TreeNode);
+    expect(SerializeObject(deserialized)).toStrictEqual({ children: [{ children: [], v: 2 }], next: { children: [], v: 3 }, v: 1 });
+  });
+
+  it("should support classes that reference each other", () => {
+    class Author {
+      @JsonProperty("books", [() => Book])
+      public books: unknown[];
+    }
+
+    class Book {
+      @JsonProperty("author", () => Author, PropertyNullability.IGNORE)
+      public author: Author;
+    }
+
+    const deserialized = DeserializeObject({ books: [{ author: { books: [] } }] }, Author);
+
+    expect(deserialized.books[0]).toBeInstanceOf(Book);
+    expect(Reflect.get(Object(deserialized.books[0]), "author")).toBeInstanceOf(Author);
+  });
+
+  it("should name the referenced class in errors", () => {
+    class TreeNode {
+      @JsonProperty("next", () => TreeNode)
+      public next: TreeNode;
+    }
+
+    expect(() => {
+      DeserializeObject({ next: null }, TreeNode);
+    }).toThrow("Property next is not a TreeNode. It is null.");
+  });
+
+  it("should throw when a reference does not resolve", () => {
+    class TestClass {
+      @JsonProperty("t", missingReference)
+      public test: unknown;
+    }
+
+    expect(() => {
+      DeserializeObject({ t: {} }, TestClass);
+    }).toThrow("Property t has a type reference that does not return a class.");
+  });
+
+  it("should not share the resolved nullability between classes", () => {
+    class Base {
+      @JsonProperty("next", () => Base)
+      public next: Base | null;
+    }
+
+    @JsonOptions({ defaultNullabilityMode: PropertyNullability.PASS })
+    class Lenient {
+      @JsonProperty("base", () => Base)
+      public base: Base | null;
+    }
+
+    expect(DeserializeObject({ base: null }, Lenient).base).toBeNull();
+    expect(() => {
+      DeserializeObject({ next: null }, Base);
+    }).toThrow("Property next is not a Base. It is null.");
+  });
+});

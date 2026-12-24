@@ -222,10 +222,12 @@ const mapObjectProperty = (
   toObject[toKey] = value;
 };
 
-const resolveNullability = (properties: IJsonPropertyMetadata, options?: IJsonClassOptions): IJsonPropertyMetadata => {
+const resolveProperty = (properties: IJsonPropertyMetadata, options?: IJsonClassOptions): IJsonPropertyMetadata => {
+  const resolved = properties.resolve?.() ?? properties;
+
   return {
-    ...properties,
-    nullabilityMode: properties.nullabilityMode ?? options?.defaultNullabilityMode ?? PropertyNullability.MAP,
+    ...resolved,
+    nullabilityMode: resolved.nullabilityMode ?? options?.defaultNullabilityMode ?? PropertyNullability.MAP,
   };
 };
 
@@ -265,7 +267,7 @@ const collectProperties = (
 
     for (const [propertyKey, property] of Object.entries(classMetadata.properties)) {
       if (!properties.has(propertyKey) && (!isMixin || propertyKey in instance)) {
-        properties.set(propertyKey, resolveNullability(property, classMetadata.options));
+        properties.set(propertyKey, resolveProperty(property, classMetadata.options));
       }
     }
 
@@ -353,7 +355,7 @@ const mapInstance = <T extends object>(
         continue;
       }
 
-      const property = resolveNullability(classMetadata.properties[propertyKey], classMetadata.options);
+      const property = resolveProperty(classMetadata.properties[propertyKey], classMetadata.options);
 
       declaredKeys.add(propertyKey);
       mappedKeys.add(propertyKey);
