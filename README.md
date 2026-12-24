@@ -19,7 +19,6 @@ Designed to be lightweight with no dependencies. Your bundler will thank you.
 Offers both CommonJS and ES Module builds, so you can use it with Node.js, Webpack, Rollup, Parcel, Vite etc.
 
 - [Installation](#installation)
-- [Upgrading to v3](#upgrading-to-v3)
 - [Usage](#usage)
   - [Decorator modes](#decorator-modes)
   - [Simple Types](#simple-types)
