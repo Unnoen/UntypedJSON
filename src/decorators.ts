@@ -1,7 +1,9 @@
+import { JsonConverter } from "./converters";
 import { GetOrCreateClassMetaData, isBuiltInType, type MetadataCarrier, MetadataKey } from "./helpers";
 import {
   type BuiltInConstructorType,
   type Constructor,
+  type ConverterConstructor,
   type DeserializeType,
   type IJsonClassMetadata,
   type IJsonClassOptions,
@@ -24,6 +26,70 @@ const builtInToJsonType = (type: BuiltInConstructorType): JsonType => {
   }
 };
 
+const isConverterConstructor = (value: unknown): value is ConverterConstructor => {
+  return typeof value === "function" && value.prototype instanceof JsonConverter;
+};
+
+const createConverter = (converterClass: ConverterConstructor, jsonProperty: string): JsonConverter<any> => {
+  const converter = new converterClass();
+
+  if (typeof converter.Serialize !== "function" || typeof converter.Deserialize !== "function") {
+    throw new TypeError(`Property ${jsonProperty} uses a JsonConverter without a Serialize and/or Deserialize method.`);
+  }
+
+  return converter;
+};
+
+const buildPropertyMetadata = (
+  jsonProperty: string,
+  type?: DeserializeType,
+  nullabilityMode?: PropertyNullability,
+): IJsonPropertyMetadata => {
+  const array = Array.isArray(type);
+  const candidate = array ? type[0] : type;
+
+  if (isBuiltInType(candidate)) {
+    const jsonType = builtInToJsonType(candidate);
+
+    return {
+      array,
+      jsonProperty,
+      nested: false,
+      nullabilityMode,
+      type: array ? [jsonType] : jsonType,
+    };
+  }
+
+  if (isConverterConstructor(candidate)) {
+    return {
+      array,
+      converter: createConverter(candidate, jsonProperty),
+      jsonProperty,
+      nested: false,
+      nullabilityMode,
+      type,
+    };
+  }
+
+  const nested = typeof candidate === "function";
+
+  return {
+    array,
+    classType: nested ? candidate : undefined,
+    jsonProperty,
+    nested,
+    nullabilityMode,
+    type,
+  };
+};
+
+const registerProperty = (constructor: Function & MetadataCarrier, propertyKey: string, metadata: IJsonPropertyMetadata): void => {
+  const classMetadata: IJsonClassMetadata = GetOrCreateClassMetaData(constructor);
+
+  classMetadata.properties[propertyKey] = metadata;
+  constructor[MetadataKey] = classMetadata;
+};
+
 /**
  * Decorator for properties that should be serialized and deserialized.
  * @param {string} jsonProperty The name of the property in the JSON.
@@ -43,36 +109,10 @@ const builtInToJsonType = (type: BuiltInConstructorType): JsonType => {
  * }
  */
 export const JsonProperty = (jsonProperty: string, type?: DeserializeType, nullabilityMode?: PropertyNullability) => {
-  return function (target: any, propertyKey: string) {
-    const isArray = Array.isArray(type);
-    let isClass = false;
-    let classType: (new () => any) | undefined;
-    let processedType = type;
+  const metadata = buildPropertyMetadata(jsonProperty, type, nullabilityMode);
 
-    if (isBuiltInType(type)) {
-      processedType = builtInToJsonType(type);
-    } else if (isArray && isBuiltInType(type[0])) {
-      processedType = [builtInToJsonType(type[0])];
-    } else {
-      const candidate = isArray ? type[0] : type;
-
-      isClass = typeof candidate === "function";
-      classType = typeof candidate === "function" ? candidate : undefined;
-    }
-
-    const metadata: IJsonPropertyMetadata = {
-      array: isArray,
-      classType,
-      jsonProperty,
-      nested: isClass,
-      nullabilityMode,
-      type: processedType,
-    };
-
-    const targetConstructor: Function & MetadataCarrier = target.constructor;
-    const classMetadata: IJsonClassMetadata = GetOrCreateClassMetaData(targetConstructor);
-    classMetadata.properties[propertyKey] = metadata;
-    targetConstructor[MetadataKey] = classMetadata;
+  return (target: any, propertyKey: string): void => {
+    registerProperty(target.constructor, propertyKey, metadata);
   };
 };
 

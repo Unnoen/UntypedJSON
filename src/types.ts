@@ -25,13 +25,18 @@ export type SerializeOptions = {
 export type BuiltInConstructorType = StringConstructor | NumberConstructor | BooleanConstructor;
 
 /**
+ * A JsonConverter subclass, as passed to @JsonProperty.
+ */
+export type ConverterConstructor = new () => JsonConverter<any>;
+
+/**
  * The type the JSON property is deserialized to.
  * This can be a primitive type using JsonType, a class, an array of either, or a custom JsonConverter.
  */
 export type DeserializeType =
-  | Array<JsonConverter<any>>
+  | ConverterConstructor
+  | ConverterConstructor[]
   | Array<new () => any>
-  | JsonConverter<any>
   | JsonType
   | JsonType[]
   | (new () => any)
@@ -48,6 +53,7 @@ export type Constructor<T = {}> = new (...args: any[]) => T;
  * @property {PropertyNullability} nullabilityMode - The nullability mode of the property.
  * @property {boolean} array - Whether the property is an array.
  * @property {Function} classType - The type of the property if it is a class.
+ * @property {JsonConverter} converter - The converter instance, if the property uses one.
  * @property {string} jsonProperty - The name of the property in the JSON.
  * @property {boolean} nested - Whether the property is a nested object.
  * @property {Array<new() => any> | JsonType | JsonType[] | (new() => any)} type - The type of the property.
@@ -55,6 +61,7 @@ export type Constructor<T = {}> = new (...args: any[]) => T;
 export type IJsonPropertyMetadata = {
   array: boolean;
   classType?: new () => any;
+  converter?: JsonConverter<any>;
   jsonProperty: string;
   nested: boolean;
   nullabilityMode?: PropertyNullability;
