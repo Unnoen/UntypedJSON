@@ -29,6 +29,8 @@ enum Kind {
 
 declare const anyType: any;
 
+const itemType: any = [Item];
+
 export class Matching {
   @JsonProperty("number", JsonType.NUMBER)
   public number: number;
@@ -158,6 +160,10 @@ export class Flexible<Value> {
 
   @JsonProperty("generic", JsonType.ANY)
   public generic: Value;
+
+  // Generic types cannot be compared, and need a type of any to compile.
+  @JsonProperty("genericItems", itemType)
+  public genericItems: Value[];
 
   @JsonProperty("untyped", anyType)
   public untyped: Date;
