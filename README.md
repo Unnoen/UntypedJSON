@@ -59,6 +59,7 @@ v3 is a breaking release. Most code needs no changes, but read these if you use 
 - **`PropertyNullability.PASS` now works.** It never matched before, so PASS properties were type checked and threw on null. They now pass the value through as intended.
 - **Arrays of converters now work.** `@JsonProperty("dates", [DateConverter])` previously produced empty objects.
 - **Mixin properties are now serialized.** `SerializeObject` previously left out anything added by `@JsonMixin`.
+- **`mapClassProperties` works with inheritance and mixins.** Previously it also required inherited and mixin properties under their class names, and threw when they were missing.
 - **`passUnknownProperties` only copies keys nothing else maps.** Inherited and mixin properties are no longer duplicated under their JSON names, and an unknown key can no longer overwrite a mapped property.
 - **`@JsonOptions` now applies when serializing.** `passUnknownProperties` was ignored by `SerializeObject`, and `defaultNullabilityMode` only took effect once the class had been deserialized.
 - **Overriding an inherited `@JsonProperty` now replaces it.** Previously the parent's mapping was still required when deserializing and still written when serializing.

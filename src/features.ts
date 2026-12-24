@@ -248,6 +248,7 @@ const collectProperties = (
 type MappedInstance<T> = {
   instance: T;
   knownKeys: Set<string>;
+  mappedKeys: Set<string>;
   passUnknownProperties: boolean;
 };
 
@@ -257,7 +258,7 @@ type MappedInstance<T> = {
  * @param {object} jsonObject The parsed JSON object.
  * @param {T} classReference The class to instantiate.
  * @param {DeserializeOptions} options The options for deserialization.
- * @returns {MappedInstance<T>} The instance, the property and JSON names that were mapped, and whether to pass unknown properties.
+ * @returns {MappedInstance<T>} The instance, its mapped property names (alone, and combined with their JSON names), and whether to pass unknown properties.
  */
 const mapInstance = <T extends object>(
   jsonObject: JsonRecord,
@@ -267,8 +268,10 @@ const mapInstance = <T extends object>(
   const instance = new classReference();
   const instanceRecord = instance as JsonRecord;
 
+  const declaredKeys = new Set<string>();
   const mappedKeys = new Set<string>();
   const knownKeys = new Set<string>();
+  let classPropertyOptions: IJsonClassOptions | undefined;
   let passUnknownProperties = false;
   let classConstructor = classReference;
 
@@ -285,6 +288,9 @@ const mapInstance = <T extends object>(
       for (const key of mapped.knownKeys) {
         knownKeys.add(key);
       }
+      for (const key of mapped.mappedKeys) {
+        mappedKeys.add(key);
+      }
 
       const mixinKeys = Object.getOwnPropertyNames(mixin.prototype);
       for (const mixinKey of mixinKeys) {
@@ -298,43 +304,48 @@ const mapInstance = <T extends object>(
     const propertyKeys = Object.keys(classMetadata.properties);
 
     for (const propertyKey of propertyKeys) {
-      if (mappedKeys.has(propertyKey)) {
+      if (declaredKeys.has(propertyKey)) {
         continue;
       }
 
       const property = resolveNullability(classMetadata.properties[propertyKey], classMetadata.options);
 
+      declaredKeys.add(propertyKey);
       mappedKeys.add(propertyKey);
       knownKeys.add(propertyKey).add(property.jsonProperty);
       verifyNullability(property, jsonObject);
       mapObjectProperty(propertyKey, property, jsonObject, instance, false, options);
     }
 
-    if (classConstructor?.prototype !== undefined) {
-      if (classMetadata.options?.mapClassProperties || options?.mapClassProperties) {
-        const classProperties = Object.keys(instance);
-
-        for (const classProperty of classProperties) {
-          if (!propertyKeys.includes(classProperty)) {
-            const propertyMetadata: IJsonPropertyMetadata = {
-              array: Array.isArray(instanceRecord[classProperty]),
-              jsonProperty: classProperty,
-              nested: false,
-              nullabilityMode: classMetadata.options?.defaultNullabilityMode ?? PropertyNullability.MAP,
-              type: JsonType.ANY,
-            };
-
-            verifyNullability(propertyMetadata, jsonObject);
-            mapObjectProperty(classProperty, propertyMetadata, jsonObject, instance, false, options);
-          }
-        }
-      }
+    if (classMetadata.options?.mapClassProperties || options?.mapClassProperties) {
+      classPropertyOptions ??= classMetadata.options;
     }
 
     classConstructor = Object.getPrototypeOf(classConstructor);
   }
 
-  return { instance, knownKeys, passUnknownProperties };
+  if (classPropertyOptions !== undefined) {
+    for (const classProperty of Object.keys(instance)) {
+      if (mappedKeys.has(classProperty)) {
+        continue;
+      }
+
+      const property: IJsonPropertyMetadata = {
+        array: Array.isArray(instanceRecord[classProperty]),
+        jsonProperty: classProperty,
+        nested: false,
+        nullabilityMode: classPropertyOptions.defaultNullabilityMode ?? PropertyNullability.MAP,
+        type: JsonType.ANY,
+      };
+
+      mappedKeys.add(classProperty);
+      knownKeys.add(classProperty);
+      verifyNullability(property, jsonObject);
+      mapObjectProperty(classProperty, property, jsonObject, instance, false, options);
+    }
+  }
+
+  return { instance, knownKeys, mappedKeys, passUnknownProperties };
 };
 
 /**

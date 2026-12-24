@@ -422,3 +422,84 @@ describe("passUnknownProperties when deserializing", () => {
     expect(deserialized.test).toBe("mapped");
   });
 });
+
+describe("mapClassProperties with inheritance", () => {
+  it("should not require the class name of an inherited property", () => {
+    class Parent {
+      @JsonProperty("p", JsonType.STRING)
+      public parent: string;
+    }
+
+    class Child extends Parent {
+      @JsonProperty("c", JsonType.STRING)
+      public child: string;
+
+      public sameName: string = "default";
+    }
+
+    const deserialized = DeserializeObject({ c: "child", p: "parent", sameName: "mapped" }, Child, { mapClassProperties: true });
+
+    expect(deserialized).toEqual({ child: "child", parent: "parent", sameName: "mapped" });
+  });
+
+  it("should work when the option is set on the parent", () => {
+    @JsonOptions({ mapClassProperties: true })
+    class Parent {
+      @JsonProperty("p", JsonType.STRING)
+      public parent: string;
+
+      public sameName: string = "default";
+    }
+
+    class Child extends Parent {
+      @JsonProperty("c", JsonType.STRING)
+      public child: string;
+    }
+
+    const deserialized = DeserializeObject({ c: "child", p: "parent", sameName: "mapped" }, Child);
+
+    expect(deserialized).toEqual({ child: "child", parent: "parent", sameName: "mapped" });
+  });
+
+  it("should not require the class name of a mixin property", () => {
+    class Walkable {
+      @JsonProperty("l", JsonType.NUMBER)
+      public legs: number;
+    }
+
+    interface Bird extends Walkable {}
+
+    @JsonOptions({ mapClassProperties: true })
+    @JsonMixin(Walkable)
+    class Bird {
+      public name: string = "default";
+    }
+
+    const deserialized = DeserializeObject({ l: 2, name: "Robin" }, Bird);
+
+    expect(deserialized).toEqual({ legs: 2, name: "Robin" });
+  });
+
+  it("should still map a property that shares its name with another property's JSON name", () => {
+    class TestClass {
+      @JsonProperty("name", JsonType.STRING)
+      public fullName: string;
+
+      public name: string = "default";
+    }
+
+    const deserialized = DeserializeObject({ name: "Robin" }, TestClass, { mapClassProperties: true });
+
+    expect(deserialized).toEqual({ fullName: "Robin", name: "Robin" });
+  });
+
+  it("should still throw when an unmapped class property is missing", () => {
+    class TestClass {
+      public sameName: string = "default";
+    }
+
+    expect(() => {
+      DeserializeObject({}, TestClass, { mapClassProperties: true });
+    }).toThrow("Property sameName is not defined in the JSON.");
+  });
+});
