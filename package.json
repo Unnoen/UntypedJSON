@@ -1,6 +1,6 @@
 {
   "name": "@unnoen/untypedjson",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "A simple JSON deserializer and serializer for Node.js and the browser using TypeScript decorators.",
   "keywords": [
     "convert",
