@@ -58,6 +58,10 @@ v3 is a breaking release. Most code needs no changes, but read these if you use 
 - **`JsonConverter` takes a second type parameter**: `JsonConverter<T, TJson = any>`. Converter signatures should now be `Serialize(value: T): TJson` and `Deserialize(value: TJson): T`. If you previously wrote `Deserialize(value: JsonType.STRING)`, write `Deserialize(value: string)`.
 - **`PropertyNullability.PASS` now works.** It never matched before, so PASS properties were type checked and threw on null. They now pass the value through as intended.
 - **Arrays of converters now work.** `@JsonProperty("dates", [DateConverter])` previously produced empty objects.
+- **Mixin properties are now serialized.** `SerializeObject` previously left out anything added by `@JsonMixin`.
+- **`passUnknownProperties` only copies keys nothing else maps.** Inherited and mixin properties are no longer duplicated under their JSON names, and an unknown key can no longer overwrite a mapped property.
+- **`@JsonOptions` now applies when serializing.** `passUnknownProperties` was ignored by `SerializeObject`, and `defaultNullabilityMode` only took effect once the class had been deserialized.
+- **Overriding an inherited `@JsonProperty` now replaces it.** Previously the parent's mapping was still required when deserializing and still written when serializing.
 - **TC39 standard decorators are supported** alongside legacy ones. See [Decorator modes](#decorator-modes).
 
 ## Usage
