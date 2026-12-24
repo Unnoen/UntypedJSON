@@ -291,3 +291,224 @@ describe("Standard decorators: class-field dependent options", () => {
     });
   });
 });
+
+describe("Standard decorators: defaultNullabilityMode", () => {
+  it("should apply when serializing a class that was never deserialized", () => {
+    @JsonOptions({ defaultNullabilityMode: PropertyNullability.IGNORE })
+    class TestClass {
+      @JsonProperty("t", JsonType.STRING)
+      public test: string | null = null;
+    }
+
+    expect(SerializeObject(new TestClass())).toStrictEqual({});
+  });
+
+  it("should not depend on whether the parent was deserialized first", () => {
+    class Parent {
+      @JsonProperty("t", JsonType.STRING)
+      public test: string | null;
+    }
+
+    @JsonOptions({ defaultNullabilityMode: PropertyNullability.IGNORE })
+    class Child extends Parent {
+      @JsonProperty("c", JsonType.STRING)
+      public child: string;
+    }
+
+    const attempt = () => {
+      return DeserializeObject({ c: null, t: null }, Child);
+    };
+
+    DeserializeObject({ t: "test" }, Parent);
+    expect(attempt().test).toBeUndefined();
+  });
+
+  it("should use the most derived declaration of an overridden property", () => {
+    class Parent {
+      @JsonProperty("p", JsonType.STRING)
+      public test: string;
+    }
+
+    class Child extends Parent {
+      @JsonProperty("c", JsonType.STRING)
+      public override test: string = "";
+    }
+
+    DeserializeObject({ p: "parent" }, Parent);
+    const child = DeserializeObject({ c: "child" }, Child);
+
+    expect(child.test).toBe("child");
+    expect(SerializeObject(child)).toStrictEqual({ c: "child" });
+  });
+});
+
+describe("Standard decorators: JsonMixin serialization", () => {
+  it("should round-trip mixin properties, including inherited ones", () => {
+    class Animal {
+      @JsonProperty("a", JsonType.NUMBER)
+      public age: number;
+    }
+
+    class Walkable extends Animal {
+      @JsonProperty("l", JsonType.NUMBER)
+      public legs: number;
+    }
+
+    interface Bird extends Walkable {}
+
+    @JsonMixin(Walkable)
+    class Bird {
+      @JsonProperty("n", JsonType.STRING)
+      public name: string;
+    }
+
+    const json = { a: 3, l: 2, n: "Robin" };
+
+    expect(SerializeObject(DeserializeObject(json, Bird))).toStrictEqual(json);
+    expect(SerializeObject(DeserializeObject(json, Bird), { passUnknownProperties: true })).toStrictEqual(json);
+  });
+
+  it("should serialize mixin properties on an instance that was never deserialized", () => {
+    class Walkable {
+      @JsonProperty("l", JsonType.NUMBER)
+      public legs: number;
+    }
+
+    interface Bird extends Walkable {}
+
+    @JsonMixin(Walkable)
+    class Bird {
+      @JsonProperty("n", JsonType.STRING)
+      public name: string;
+    }
+
+    const bird = new Bird();
+    bird.name = "Robin";
+    bird.legs = 2;
+
+    expect(SerializeObject(bird)).toStrictEqual({ l: 2, n: "Robin" });
+  });
+
+  it("should not fail when a nested mixin property was never set", () => {
+    class Wing {
+      @JsonProperty("s", JsonType.NUMBER)
+      public span: number;
+    }
+
+    class Flyable {
+      @JsonProperty("w", Wing)
+      public wing: Wing;
+    }
+
+    interface Bird extends Flyable {}
+
+    @JsonMixin(Flyable)
+    class Bird {
+      @JsonProperty("n", JsonType.STRING)
+      public name: string = "Robin";
+    }
+
+    expect(SerializeObject(new Bird())).toStrictEqual({ n: "Robin" });
+  });
+});
+
+describe("Standard decorators: passUnknownProperties from JsonOptions", () => {
+  it("should apply when serializing", () => {
+    @JsonOptions({ passUnknownProperties: true })
+    class TestClass {
+      @JsonProperty("t", JsonType.STRING)
+      public test: string;
+    }
+
+    const deserialized = DeserializeObject({ t: "test", unknown: "kept" }, TestClass);
+
+    expect(SerializeObject(deserialized)).toStrictEqual({ t: "test", unknown: "kept" });
+  });
+
+  it("should write updated values when a property is inherited", () => {
+    class Parent {
+      @JsonProperty("p", JsonType.STRING)
+      public parent: string;
+    }
+
+    @JsonOptions({ passUnknownProperties: true })
+    class Child extends Parent {
+      @JsonProperty("c", JsonType.STRING)
+      public child: string;
+    }
+
+    const deserialized = DeserializeObject({ c: "child", p: "old", unknown: "kept" }, Child);
+    deserialized.parent = "new";
+
+    expect(SerializeObject(deserialized)).toStrictEqual({ c: "child", p: "new", unknown: "kept" });
+  });
+});
+
+describe("Standard decorators: passUnknownProperties when deserializing", () => {
+  it("should not copy the JSON names of inherited properties", () => {
+    class Parent {
+      @JsonProperty("p", JsonType.STRING)
+      public parent: string;
+    }
+
+    class Child extends Parent {
+      @JsonProperty("c", JsonType.STRING)
+      public child: string;
+    }
+
+    DeserializeObject({ p: "parent" }, Parent);
+    const deserialized = DeserializeObject({ c: "child", p: "parent", unknown: "kept" }, Child, { passUnknownProperties: true });
+
+    expect(deserialized).toEqual({ child: "child", parent: "parent", unknown: "kept" });
+  });
+
+  it("should not copy the JSON names of mixin or host properties", () => {
+    class Walkable {
+      @JsonProperty("l", JsonType.NUMBER)
+      public legs: number;
+    }
+
+    interface Bird extends Walkable {}
+
+    @JsonMixin(Walkable)
+    class Bird {
+      @JsonProperty("n", JsonType.STRING)
+      public name: string;
+    }
+
+    const deserialized = DeserializeObject({ l: 2, n: "Robin", unknown: "kept" }, Bird, { passUnknownProperties: true });
+
+    expect(deserialized).toEqual({ legs: 2, name: "Robin", unknown: "kept" });
+  });
+
+  it("should honour the option when it is set on a mixin", () => {
+    @JsonOptions({ passUnknownProperties: true })
+    class Walkable {
+      @JsonProperty("l", JsonType.NUMBER)
+      public legs: number;
+    }
+
+    interface Bird extends Walkable {}
+
+    @JsonMixin(Walkable)
+    class Bird {
+      @JsonProperty("n", JsonType.STRING)
+      public name: string;
+    }
+
+    const deserialized = DeserializeObject({ l: 2, n: "Robin", unknown: "kept" }, Bird);
+
+    expect(deserialized).toEqual({ legs: 2, name: "Robin", unknown: "kept" });
+  });
+
+  it("should not overwrite a mapped property with an unknown one of the same name", () => {
+    class TestClass {
+      @JsonProperty("t", JsonType.STRING)
+      public test: string;
+    }
+
+    const deserialized = DeserializeObject({ t: "mapped", test: "unknown" }, TestClass, { passUnknownProperties: true });
+
+    expect(deserialized.test).toBe("mapped");
+  });
+});

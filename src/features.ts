@@ -2,6 +2,7 @@ import { GetOrCreateClassMetaData } from "./helpers";
 import {
   type DeserializeOptions,
   type DeserializeType,
+  type IJsonClassOptions,
   type IJsonClassMetadata,
   type IJsonPropertyMetadata,
   JsonType,
@@ -184,38 +185,106 @@ const mapObjectProperty = (
   toObject[toKey] = value;
 };
 
-/**
- * Deserializes a JSON object into an instance of a class.
- * @template T
- * @param {object | string} json The JSON object to deserialize. Can be a string or an object.
- * @param {T} classReference The class reference to deserialize the JSON object into.
- * @param {DeserializeOptions} options The options for deserialization.
- * @returns {T} The deserialized instance of the class.
- * @throws {TypeError} If the JSON object is not an object or string.
- * @throws {ReferenceError} If the property is not defined in the JSON.
- */
-export const DeserializeObject = <T extends object>(
-  json: object | string,
-  classReference: new () => T,
-  options?: DeserializeOptions,
-): T => {
-  const jsonObject: JsonRecord = typeof json === "string" ? JSON.parse(json) : json;
+const resolveNullability = (properties: IJsonPropertyMetadata, options?: IJsonClassOptions): IJsonPropertyMetadata => {
+  return {
+    ...properties,
+    nullabilityMode: properties.nullabilityMode ?? options?.defaultNullabilityMode ?? PropertyNullability.MAP,
+  };
+};
 
-  if (typeof jsonObject !== "object") {
-    throw new TypeError("json is not an object or string.");
+const instantiatedMixins = new WeakSet<Function>();
+
+/**
+ * Standard field decorators only register their metadata once the class has been instantiated.
+ */
+const ensureMixinRegistered = (mixin: new () => any): void => {
+  if (!instantiatedMixins.has(mixin)) {
+    Reflect.construct(mixin, []);
+    instantiatedMixins.add(mixin);
+  }
+};
+
+/**
+ * Collects the properties of a class, its parents and their mixins. The first declaration of a property wins.
+ * @param {object} instance The instance being serialized.
+ * @param {Function} constructor The class to collect from.
+ * @param {Map<string, IJsonPropertyMetadata>} properties The map to collect into, keyed by property name.
+ * @param {boolean} isMixin Whether the class is a mixin. Mixin properties missing from the instance are skipped.
+ * @returns {boolean} Whether any of the classes pass unknown properties.
+ */
+const collectProperties = (
+  instance: object,
+  constructor: Function,
+  properties: Map<string, IJsonPropertyMetadata>,
+  isMixin: boolean = false,
+): boolean => {
+  let passUnknownProperties = false;
+  let classConstructor = constructor;
+
+  while (classConstructor !== null && classConstructor?.prototype !== Object.prototype) {
+    const classMetadata: IJsonClassMetadata = GetOrCreateClassMetaData(classConstructor);
+
+    passUnknownProperties ||= classMetadata.options?.passUnknownProperties === true;
+
+    for (const [propertyKey, property] of Object.entries(classMetadata.properties)) {
+      if (!properties.has(propertyKey) && (!isMixin || propertyKey in instance)) {
+        properties.set(propertyKey, resolveNullability(property, classMetadata.options));
+      }
+    }
+
+    for (let index = classMetadata.mixins.length - 1; index >= 0; index--) {
+      const mixin = classMetadata.mixins[index];
+
+      ensureMixinRegistered(mixin);
+      passUnknownProperties = collectProperties(instance, mixin, properties, true) || passUnknownProperties;
+    }
+
+    classConstructor = Object.getPrototypeOf(classConstructor);
   }
 
+  return passUnknownProperties;
+};
+
+type MappedInstance<T> = {
+  instance: T;
+  knownKeys: Set<string>;
+  passUnknownProperties: boolean;
+};
+
+/**
+ * Creates an instance of a class and maps every declared property onto it, including those of its parents and mixins.
+ * Unknown properties are left to the caller, as they can only be identified once everything has been mapped.
+ * @param {object} jsonObject The parsed JSON object.
+ * @param {T} classReference The class to instantiate.
+ * @param {DeserializeOptions} options The options for deserialization.
+ * @returns {MappedInstance<T>} The instance, the property and JSON names that were mapped, and whether to pass unknown properties.
+ */
+const mapInstance = <T extends object>(
+  jsonObject: JsonRecord,
+  classReference: new () => T,
+  options?: DeserializeOptions,
+): MappedInstance<T> => {
   const instance = new classReference();
   const instanceRecord = instance as JsonRecord;
 
+  const mappedKeys = new Set<string>();
+  const knownKeys = new Set<string>();
+  let passUnknownProperties = false;
   let classConstructor = classReference;
 
   while (classConstructor !== null && classConstructor?.prototype !== Object.prototype) {
     const classMetadata: IJsonClassMetadata = GetOrCreateClassMetaData(classConstructor);
 
+    passUnknownProperties ||= classMetadata.options?.passUnknownProperties === true || options?.passUnknownProperties === true;
+
     for (const mixin of classMetadata.mixins) {
-      const mixinObject = DeserializeObject(jsonObject, mixin, options);
-      Object.assign(instance, mixinObject);
+      const mapped = mapInstance(jsonObject, mixin, options);
+      Object.assign(instance, mapped.instance);
+
+      passUnknownProperties ||= mapped.passUnknownProperties;
+      for (const key of mapped.knownKeys) {
+        knownKeys.add(key);
+      }
 
       const mixinKeys = Object.getOwnPropertyNames(mixin.prototype);
       for (const mixinKey of mixinKeys) {
@@ -229,9 +298,16 @@ export const DeserializeObject = <T extends object>(
     const propertyKeys = Object.keys(classMetadata.properties);
 
     for (const propertyKey of propertyKeys) {
-      classMetadata.properties[propertyKey].nullabilityMode ??= classMetadata.options?.defaultNullabilityMode ?? PropertyNullability.MAP;
-      verifyNullability(classMetadata.properties[propertyKey], jsonObject);
-      mapObjectProperty(propertyKey, classMetadata.properties[propertyKey], jsonObject, instance, false, options);
+      if (mappedKeys.has(propertyKey)) {
+        continue;
+      }
+
+      const property = resolveNullability(classMetadata.properties[propertyKey], classMetadata.options);
+
+      mappedKeys.add(propertyKey);
+      knownKeys.add(propertyKey).add(property.jsonProperty);
+      verifyNullability(property, jsonObject);
+      mapObjectProperty(propertyKey, property, jsonObject, instance, false, options);
     }
 
     if (classConstructor?.prototype !== undefined) {
@@ -253,21 +329,45 @@ export const DeserializeObject = <T extends object>(
           }
         }
       }
-
-      if (classMetadata.options?.passUnknownProperties || options?.passUnknownProperties) {
-        const unknownProperties = Object.keys(jsonObject).filter((key) => {
-          return !Object.values(classMetadata.properties).some((property) => {
-            return property.jsonProperty === key;
-          });
-        });
-
-        for (const unknownProperty of unknownProperties) {
-          instanceRecord[unknownProperty] = jsonObject[unknownProperty];
-        }
-      }
     }
 
     classConstructor = Object.getPrototypeOf(classConstructor);
+  }
+
+  return { instance, knownKeys, passUnknownProperties };
+};
+
+/**
+ * Deserializes a JSON object into an instance of a class.
+ * @template T
+ * @param {object | string} json The JSON object to deserialize. Can be a string or an object.
+ * @param {T} classReference The class reference to deserialize the JSON object into.
+ * @param {DeserializeOptions} options The options for deserialization.
+ * @returns {T} The deserialized instance of the class.
+ * @throws {TypeError} If the JSON object is not an object or string.
+ * @throws {ReferenceError} If the property is not defined in the JSON.
+ */
+export const DeserializeObject = <T extends object>(
+  json: object | string,
+  classReference: new () => T,
+  options?: DeserializeOptions,
+): T => {
+  const jsonObject: JsonRecord = typeof json === "string" ? JSON.parse(json) : json;
+
+  if (typeof jsonObject !== "object") {
+    throw new TypeError("json is not an object or string.");
+  }
+
+  const { instance, knownKeys, passUnknownProperties } = mapInstance(jsonObject, classReference, options);
+
+  if (passUnknownProperties) {
+    const instanceRecord = instance as JsonRecord;
+
+    for (const key of Object.keys(jsonObject)) {
+      if (!knownKeys.has(key)) {
+        instanceRecord[key] = jsonObject[key];
+      }
+    }
   }
 
   return instance;
@@ -283,28 +383,25 @@ export const SerializeObject = (instance: object, options?: SerializeOptions): o
   const json: JsonRecord = {};
   const instanceRecord = instance as JsonRecord;
 
-  let classConstructor = instance.constructor;
+  if (instance.constructor === Object) {
+    return json;
+  }
 
-  while (classConstructor !== null && classConstructor?.prototype !== Object.prototype) {
-    const classMetadata: IJsonClassMetadata = GetOrCreateClassMetaData(classConstructor);
+  const properties = new Map<string, IJsonPropertyMetadata>();
+  const passUnknownProperties = collectProperties(instance, instance.constructor, properties) || options?.passUnknownProperties;
+  const knownKeys = new Set<string>();
 
-    const propertyKeys = Object.keys(classMetadata.properties);
+  for (const [propertyKey, property] of properties) {
+    knownKeys.add(propertyKey).add(property.jsonProperty);
+    mapObjectProperty(propertyKey, property, instance, json, true, options);
+  }
 
-    for (const propertyKey of propertyKeys) {
-      mapObjectProperty(propertyKey, classMetadata.properties[propertyKey], instance, json, true, options);
-    }
-
-    if (options?.passUnknownProperties && classConstructor === instance.constructor) {
-      const unknownProperties = Object.keys(instance).filter((key) => {
-        return !propertyKeys.includes(key);
-      });
-
-      for (const unknownProperty of unknownProperties) {
-        json[unknownProperty] = instanceRecord[unknownProperty];
+  if (passUnknownProperties) {
+    for (const key of Object.keys(instance)) {
+      if (!knownKeys.has(key)) {
+        json[key] = instanceRecord[key];
       }
     }
-
-    classConstructor = Object.getPrototypeOf(classConstructor);
   }
 
   return json;
