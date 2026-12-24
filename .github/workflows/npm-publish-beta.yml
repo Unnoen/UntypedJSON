@@ -11,6 +11,9 @@ jobs:
   publish-npm:
     needs: checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -26,5 +29,3 @@ jobs:
           yarn install --immutable
       - name: Publish to npm
         run: npm publish --tag beta --access public
-        env:
-          NODE_AUTH_TOKEN: ${{secrets.NPM_TOKEN}}
