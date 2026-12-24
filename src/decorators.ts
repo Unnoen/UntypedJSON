@@ -1,5 +1,6 @@
 import { type JsonConverter } from "./converters";
 import { ConverterKey, GetOrCreateClassMetaData, type MetadataCarrier, MetadataKey } from "./metadata";
+import { type PropertyDecorator, type PropertyValue } from "./property-types";
 import {
   type BuiltInConstructorType,
   type Constructor,
@@ -180,7 +181,11 @@ const registerProperty = (constructor: Function & MetadataCarrier, propertyKey: 
  *    public testArray: string[] = [];
  * }
  */
-export const JsonProperty = (jsonProperty: string, type?: DeserializeType, nullabilityMode?: PropertyNullability) => {
+export const JsonProperty = <Type extends DeserializeType | undefined = undefined>(
+  jsonProperty: string,
+  type?: Type,
+  nullabilityMode?: PropertyNullability,
+): PropertyDecorator<PropertyValue<Type>> => {
   const metadata = buildPropertyMetadata(jsonProperty, type, nullabilityMode);
 
   return (target: any, context: string | PropertyDecoratorContext): void => {

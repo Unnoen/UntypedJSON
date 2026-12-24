@@ -23,6 +23,7 @@ Offers both CommonJS and ES Module builds, so you can use it with Node.js, Webpa
 - [Usage](#usage)
   - [Decorator modes](#decorator-modes)
   - [Simple Types](#simple-types)
+  - [Type checking](#type-checking)
   - [Arrays](#arrays)
   - [Nested Classes](#nested-classes)
   - [Extending Classes](#extending-classes)
@@ -69,6 +70,7 @@ v3 is a breaking release. Most code needs no changes, but check this list before
 - **Missing property errors no longer include the JSON.** It could contain sensitive values that ended up in logs.
 - **The ESM and CJS builds can be used together.** Previously, decorating a class with one and deserializing it with the other silently gave an empty object.
 - **Null and unset values are handled consistently.** Null JSON, null items in an array of classes, and a value that isn't an array for an array of converters now throw clear errors. When serializing, unset nested classes and arrays are written as `undefined` instead of throwing.
+- **`@JsonProperty` checks your types at compile time.** A property whose type doesn't match the one you pass is now a compile error. See [Type checking](#type-checking).
 - **Top-level arrays are supported** with `DeserializeObject(json, [Person])` and `SerializeObject(people)`. Previously, serializing an array returned an empty object.
 - **An array is no longer accepted where a class is expected.** Previously this gave an empty object if every property was optional.
 - **`@JsonProperty` supports getters, setters and `accessor` fields with standard decorators**, as well as normal fields.
@@ -184,6 +186,25 @@ class Person {
 
 // ...
 ```
+
+### Type checking
+
+TypeScript checks that the type you pass to `@JsonProperty` matches the property. This needs TypeScript 5.0 or newer.
+
+```
+class Person {
+  @JsonProperty("a", Number)
+  public age: string; // Error: The type passed to @JsonProperty does not match the property
+}
+```
+
+The property can be wider or narrower than the type you pass, so enums, string unions, subclasses and nullable properties all work.
+
+These aren't checked at compile time:
+
+- Properties using `JsonType.ANY`, or with no type passed.
+- Whether a property allows null when you use `PropertyNullability.PASS`.
+- `private` and `protected` properties with legacy decorators, as TypeScript doesn't expose their types.
 
 ### Arrays
 

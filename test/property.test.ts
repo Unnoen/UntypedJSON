@@ -108,7 +108,7 @@ describe("JsonProperty Deserialize Tests", () => {
   it("should deserialize multi-nested class properties correctly", () => {
     class Child {
       @JsonProperty("t", [JsonType.STRING])
-      public test: string;
+      public test: string[];
     }
 
     class Parent {
@@ -390,7 +390,7 @@ describe("JsonProperty Type Tests", () => {
   it("should use the passed in type even if a default value is passed", () => {
     class TestClass {
       @JsonProperty("t", JsonType.STRING)
-      public test = 1;
+      public test: string | number = 1;
     }
 
     const testJson = DeserializeObject(
@@ -489,9 +489,11 @@ describe("JsonProperty targets", () => {
   });
 
   it("should reject static members without touching built-ins", () => {
+    const decorate: any = JsonProperty("t", JsonType.STRING);
+
     expect(() => {
       class TestClass {
-        @JsonProperty("t", JsonType.STRING)
+        @decorate
         public static test: string;
 
         public undecorated: string = "";

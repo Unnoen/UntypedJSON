@@ -20,6 +20,12 @@
       "rules": {
         "typescript/no-unsafe-declaration-merging": "off"
       }
+    },
+    {
+      "files": ["test/**/typing.ts"],
+      "rules": {
+        "no-unused-private-class-members": "off"
+      }
     }
   ]
 }
