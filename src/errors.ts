@@ -6,7 +6,12 @@
  * @property {unknown} cause - The original error, if it was thrown by a JsonConverter.
  */
 export class JsonMappingError extends TypeError {
-  public override readonly name: string = "JsonMappingError";
+  static {
+    // Set on the prototype for the stack trace, which is created before instance fields are.
+    Object.defineProperty(this.prototype, "name", { configurable: true, value: "JsonMappingError", writable: true });
+  }
+
+  declare public readonly cause?: unknown;
 
   public readonly path: string;
 

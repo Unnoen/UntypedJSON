@@ -94,7 +94,7 @@ export const verifyType = (
     const allowed = isNullish(value) && nullabilityMode !== PropertyNullability.MAP;
 
     if (properties.array && !allowed && !Array.isArray(value)) {
-      throw mappingError(properties, parentPath, `is not an array. It is a ${describeValue(value)}.`);
+      throw mappingError(properties, parentPath, `is not an array. It is ${describeValueWithArticle(value)}.`);
     }
 
     return;
@@ -123,7 +123,7 @@ export const verifyType = (
 
   if (Array.isArray(type)) {
     if (!Array.isArray(json[jsonProperty])) {
-      throw mappingError(properties, parentPath, `is not an array. It is a ${typeof json[jsonProperty]}.`);
+      throw mappingError(properties, parentPath, `is not an array. It is ${describeValueWithArticle(json[jsonProperty])}.`);
     }
 
     if (type.length !== 1) {
@@ -156,7 +156,7 @@ export const verifyType = (
   }
 
   if (typeof type === "function" && typeof json[jsonProperty] !== "object") {
-    throw mappingError(properties, parentPath, `is not an object. It is a ${typeof json[jsonProperty]}.`);
+    throw mappingError(properties, parentPath, `is not an object. It is ${describeValueWithArticle(json[jsonProperty])}.`);
   } else if (typeof type === "function" && typeof json[jsonProperty] === "object") {
     return;
   }
@@ -165,7 +165,7 @@ export const verifyType = (
     throw mappingError(
       properties,
       parentPath,
-      `is not a ${describeType(type)}${inferredType ? " (inferred)" : ""}. It is a ${typeof json[jsonProperty]}.`,
+      `is not a ${describeType(type)}${inferredType ? " (inferred)" : ""}. It is ${describeValueWithArticle(json[jsonProperty])}.`,
     );
   }
 };

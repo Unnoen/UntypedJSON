@@ -490,7 +490,7 @@ try {
 - Names that aren't valid identifiers are quoted, such as `items[1]["first name"]`.
 - The path is empty if the problem is the JSON itself, such as `null` instead of an object.
 - If an array contains an invalid item, the message names the array and the path points to the item.
-- If a converter's `Deserialize` throws, the original error is in `error.cause`. If that converter calls `DeserializeObject` itself, the path stops at the value passed to the converter, and `error.cause` has the rest.
+- If a converter's `Deserialize` throws, the original error is in `error.cause` and its message is included, so keep sensitive values out of it. If that converter calls `DeserializeObject` itself, the path stops at the value passed to the converter, and `error.cause` has the rest.
 
 `JsonMappingError` extends `TypeError`. Mistakes in your classes, such as a property without a type, throw a plain `TypeError`, and invalid JSON strings throw a `SyntaxError` as usual.
 

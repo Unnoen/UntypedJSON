@@ -54,6 +54,21 @@ describe("JsonMappingError paths", () => {
     expectMappingError(() => DeserializeObject({}, Item), "n", "Property n is not defined in the JSON.");
   });
 
+  it("should describe arrays as arrays", () => {
+    class TestClass {
+      @JsonProperty("t", String)
+      public test: string;
+    }
+
+    expectMappingError(() => DeserializeObject({ t: [] }, TestClass), "t", "Property t is not a string. It is an array.");
+  });
+
+  it("should show its name in the stack trace", () => {
+    const error = expectMappingError(() => DeserializeObject({}, Item), "n", "Property n is not defined in the JSON.");
+
+    expect(error.stack).toMatch(/^JsonMappingError: Property n is not defined in the JSON\.\n/);
+  });
+
   it("should have an empty path when the JSON itself is invalid", () => {
     expectMappingError(() => DeserializeObject("null", Item), "", "json is not an object or string. It is null.");
     expectMappingError(() => DeserializeObject([], Item), "", "json is an array. Use [Item] to deserialize an array.");
@@ -72,7 +87,7 @@ describe("JsonMappingError paths", () => {
 
     expectMappingError(missing, "order.items[1].n", "Property order.items[1].n is not defined in the JSON.");
     expectMappingError(wrong, "order.items[0].n", "Property order.items[0].n is not a number. It is a string.");
-    expectMappingError(notArray, "order.items", "Property order.items is not an array. It is a object.");
+    expectMappingError(notArray, "order.items", "Property order.items is not an array. It is an object.");
   });
 
   it("should point at the invalid item of an array", () => {
