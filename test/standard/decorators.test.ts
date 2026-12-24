@@ -640,3 +640,86 @@ describe("Standard decorators: missing property errors", () => {
     }).toThrow(/^Property t is not defined in the JSON\.$/);
   });
 });
+
+describe("Standard decorators: null handling", () => {
+  class UpperConverter extends JsonConverter<string, string> {
+    public Serialize(value: string): string {
+      return value.toLowerCase();
+    }
+
+    public Deserialize(value: string): string {
+      return value.toUpperCase();
+    }
+  }
+
+  class Child {
+    @JsonProperty("c", JsonType.STRING)
+    public child: string;
+  }
+
+  class Parent {
+    @JsonProperty("one", Child, PropertyNullability.IGNORE)
+    public one: Child;
+
+    @JsonProperty("many", [Child], PropertyNullability.IGNORE)
+    public many: Child[];
+
+    @JsonProperty("converted", [UpperConverter], PropertyNullability.IGNORE)
+    public converted: string[];
+  }
+
+  class Unset {
+    @JsonProperty("one", Child)
+    public one: Child | null;
+
+    @JsonProperty("many", [Child])
+    public many: Array<Child | null>;
+
+    @JsonProperty("converted", [UpperConverter])
+    public converted: string[];
+  }
+
+  it("should reject null JSON", () => {
+    expect(() => {
+      DeserializeObject("null", Child);
+    }).toThrow("json is not an object or string. It is null.");
+  });
+
+  it("should reject serializing null", () => {
+    expect(() => {
+      Reflect.apply(SerializeObject, undefined, [null]);
+    }).toThrow("instance is not an object. It is null.");
+  });
+
+  it("should reject null items in an array of classes", () => {
+    expect(() => {
+      DeserializeObject({ many: [{ c: "a" }, null] }, Parent);
+    }).toThrow("Property many is not an array of Child. It is an array of null.");
+  });
+
+  it("should reject a value that is not an array for an array of converters", () => {
+    expect(() => {
+      DeserializeObject({ converted: "a" }, Parent);
+    }).toThrow("Property converted is not an array. It is a string.");
+  });
+
+  it("should ignore null arrays when the property allows it", () => {
+    expect(DeserializeObject({ converted: null, many: null, one: null }, Parent)).toEqual({});
+  });
+
+  it("should serialize unset nested classes and arrays as undefined", () => {
+    expect(SerializeObject(new Unset())).toStrictEqual({ converted: undefined, many: undefined, one: undefined });
+  });
+
+  it("should serialize null nested classes and items as null", () => {
+    const child = new Child();
+    child.child = "a";
+
+    const instance = new Unset();
+    instance.one = null;
+    instance.many = [child, null];
+    instance.converted = ["A"];
+
+    expect(SerializeObject(instance)).toStrictEqual({ converted: ["a"], many: [{ c: "a" }, null], one: null });
+  });
+});

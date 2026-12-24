@@ -12,6 +12,14 @@ import {
 
 type JsonRecord = Record<string, any>;
 
+const isNullish = (value: unknown): value is null | undefined => {
+  return value === null || value === undefined;
+};
+
+const describeValue = (value: unknown): string => {
+  return value === null ? "null" : typeof value;
+};
+
 const copyUnknownProperties = (from: JsonRecord, to: JsonRecord, knownKeys: Set<string>): void => {
   for (const key of Object.keys(from)) {
     // Assigning __proto__ would replace the prototype of the target.
@@ -66,6 +74,13 @@ const verifyType = (propertyKey: string, properties: IJsonPropertyMetadata, json
   const { jsonProperty, nullabilityMode } = properties;
 
   if (properties.converter !== undefined) {
+    const value = json[jsonProperty];
+    const allowed = isNullish(value) && nullabilityMode !== PropertyNullability.MAP;
+
+    if (properties.array && !allowed && !Array.isArray(value)) {
+      throw new TypeError(`Property ${jsonProperty} is not an array. It is a ${describeValue(value)}.`);
+    }
+
     return;
   }
 
@@ -105,8 +120,12 @@ const verifyType = (propertyKey: string, properties: IJsonPropertyMetadata, json
     }
 
     for (const item of json[jsonProperty]) {
-      if ((typeof item !== arrayType && typeof arrayType !== "function") || (typeof arrayType === "function" && typeof item !== "object")) {
-        throw new TypeError(`Property ${jsonProperty} is not an array of ${describeType(arrayType)}. It is an array of ${typeof item}.`);
+      const matches = typeof arrayType === "function" ? typeof item === "object" && item !== null : typeof item === arrayType;
+
+      if (!matches) {
+        throw new TypeError(
+          `Property ${jsonProperty} is not an array of ${describeType(arrayType)}. It is an array of ${describeValue(item)}.`,
+        );
       }
     }
 
@@ -165,6 +184,11 @@ const mapObjectProperty = (
       toObject[toKey] = value;
       return;
     }
+
+    if (serialize && (array || nested)) {
+      toObject[toKey] = value;
+      return;
+    }
   }
 
   if (converter !== undefined) {
@@ -182,7 +206,11 @@ const mapObjectProperty = (
   if (nested) {
     toObject[toKey] = array
       ? value.map((item: any) => {
-          return serialize ? SerializeObject(item, options) : DeserializeObject(item, classType!, options);
+          if (!serialize) {
+            return DeserializeObject(item, classType!, options);
+          }
+
+          return isNullish(item) ? item : SerializeObject(item, options);
         })
       : serialize
         ? SerializeObject(value, options)
@@ -374,8 +402,8 @@ export const DeserializeObject = <T extends object>(
 ): T => {
   const jsonObject: JsonRecord = typeof json === "string" ? JSON.parse(json) : json;
 
-  if (typeof jsonObject !== "object") {
-    throw new TypeError("json is not an object or string.");
+  if (typeof jsonObject !== "object" || jsonObject === null) {
+    throw new TypeError(`json is not an object or string. It is ${jsonObject === null ? "null" : `a ${typeof jsonObject}`}.`);
   }
 
   const { instance, knownKeys, passUnknownProperties } = mapInstance(jsonObject, classReference, options);
@@ -394,6 +422,10 @@ export const DeserializeObject = <T extends object>(
  * @returns {object} The serialized JSON object.
  */
 export const SerializeObject = (instance: object, options?: SerializeOptions): object => {
+  if (isNullish(instance)) {
+    throw new TypeError(`instance is not an object. It is ${describeValue(instance)}.`);
+  }
+
   const json: JsonRecord = {};
   const constructor: Function | undefined = Object.getPrototypeOf(instance)?.constructor;
 
