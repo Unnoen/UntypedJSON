@@ -679,3 +679,50 @@ describe("multiple copies of the library", () => {
     }).toThrow("Property t uses a JsonConverter without a Serialize and/or Deserialize method.");
   });
 });
+
+describe("JsonProperty targets", () => {
+  it("should support getters and setters, including on a mixin", () => {
+    class Named {
+      public stored: string = "";
+
+      @JsonProperty("n", JsonType.STRING)
+      public get name(): string {
+        return this.stored;
+      }
+
+      public set name(value: string) {
+        this.stored = value.trim();
+      }
+    }
+
+    interface Host extends Named {}
+
+    @JsonMixin(Named)
+    class Host {
+      public undecorated: string = "";
+    }
+
+    for (const target of [Named, Host]) {
+      const deserialized = DeserializeObject({ n: " Robin " }, target);
+
+      expect(deserialized.name).toBe("Robin");
+      expect(SerializeObject(deserialized)).toStrictEqual({ n: "Robin" });
+    }
+  });
+
+  it("should reject static members without touching built-ins", () => {
+    expect(() => {
+      class TestClass {
+        @JsonProperty("t", JsonType.STRING)
+        public static test: string;
+
+        public undecorated: string = "";
+      }
+
+      return TestClass;
+    }).toThrow('@JsonProperty("t") can only be used on public instance fields, accessors, getters and setters.');
+
+    expect(Object.getOwnPropertySymbols(Function)).toEqual([]);
+    expect(Object.getOwnPropertySymbols(Object)).toEqual([]);
+  });
+});

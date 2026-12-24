@@ -30,8 +30,23 @@ const isConverterConstructor = (value: unknown): value is ConverterConstructor =
   return typeof value === "function" && value.prototype?.[ConverterKey] === true;
 };
 
-const isFieldContext = (value: unknown): value is ClassFieldDecoratorContext => {
-  return typeof value === "object" && value !== null && "kind" in value && value.kind === "field";
+type PropertyDecoratorContext =
+  | ClassFieldDecoratorContext
+  | ClassAccessorDecoratorContext
+  | ClassGetterDecoratorContext
+  | ClassSetterDecoratorContext;
+
+const propertyKinds = new Set<unknown>(["field", "accessor", "getter", "setter"]);
+
+const isPropertyContext = (value: any): value is PropertyDecoratorContext & { name: string } => {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    propertyKinds.has(value.kind) &&
+    typeof value.name === "string" &&
+    value.static === false &&
+    value.private === false
+  );
 };
 
 const metadataCarrierOf = (instance: unknown): (Function & MetadataCarrier) | undefined => {
@@ -129,17 +144,23 @@ const registerProperty = (constructor: Function & MetadataCarrier, propertyKey: 
 export const JsonProperty = (jsonProperty: string, type?: DeserializeType, nullabilityMode?: PropertyNullability) => {
   const metadata = buildPropertyMetadata(jsonProperty, type, nullabilityMode);
 
-  return (target: any, context: string | ClassFieldDecoratorContext): void => {
-    if (isFieldContext(context)) {
+  return (target: any, context: string | PropertyDecoratorContext): void => {
+    if (isPropertyContext(context)) {
+      const registered = context.kind === "accessor" ? { ...metadata, accessor: true } : metadata;
+
       context.addInitializer(function (this: unknown) {
         const constructor = metadataCarrierOf(this);
 
         if (constructor !== undefined) {
-          registerProperty(constructor, String(context.name), metadata);
+          registerProperty(constructor, context.name, registered);
         }
       });
 
       return;
+    }
+
+    if (typeof context !== "string" || typeof target === "function") {
+      throw new TypeError(`@JsonProperty("${jsonProperty}") can only be used on public instance fields, accessors, getters and setters.`);
     }
 
     registerProperty(target.constructor, context, metadata);

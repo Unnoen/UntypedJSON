@@ -329,10 +329,18 @@ const mapInstance = <T extends object>(
         mappedKeys.add(key);
       }
 
+      const mixinProperties = GetOrCreateClassMetaData(mixin).properties;
+      for (const [mixinKey, property] of Object.entries(mixinProperties)) {
+        if (property.accessor) {
+          const value: unknown = Reflect.get(mapped.instance, mixinKey);
+          Object.defineProperty(instance, mixinKey, { configurable: true, enumerable: true, value, writable: true });
+        }
+      }
+
       const mixinKeys = Object.getOwnPropertyNames(mixin.prototype);
       for (const mixinKey of mixinKeys) {
         const descriptor = Object.getOwnPropertyDescriptor(mixin.prototype, mixinKey);
-        if (descriptor !== undefined && mixinKey !== "constructor") {
+        if (descriptor !== undefined && mixinKey !== "constructor" && !mixinProperties[mixinKey]?.accessor) {
           Object.defineProperty(instance, mixinKey, descriptor);
         }
       }

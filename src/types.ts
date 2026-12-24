@@ -51,6 +51,7 @@ export type Constructor<T = {}> = new (...args: any[]) => T;
 /**
  * The metadata for a JSON property.
  * @property {PropertyNullability} nullabilityMode - The nullability mode of the property.
+ * @property {boolean} accessor - Whether the property is a standard `accessor`, whose storage is private to its class.
  * @property {boolean} array - Whether the property is an array.
  * @property {Function} classType - The type of the property if it is a class.
  * @property {JsonConverter} converter - The converter instance, if the property uses one.
@@ -59,6 +60,7 @@ export type Constructor<T = {}> = new (...args: any[]) => T;
  * @property {Array<new() => any> | JsonType | JsonType[] | (new() => any)} type - The type of the property.
  */
 export type IJsonPropertyMetadata = {
+  accessor?: boolean;
   array: boolean;
   classType?: new () => any;
   converter?: JsonConverter<any>;
