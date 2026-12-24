@@ -12,6 +12,15 @@ import {
 
 type JsonRecord = Record<string, any>;
 
+const copyUnknownProperties = (from: JsonRecord, to: JsonRecord, knownKeys: Set<string>): void => {
+  for (const key of Object.keys(from)) {
+    // Assigning __proto__ would replace the prototype of the target.
+    if (key !== "__proto__" && !knownKeys.has(key)) {
+      to[key] = from[key];
+    }
+  }
+};
+
 const describeType = (type: unknown): string => {
   return typeof type === "function" ? type.name : String(type);
 };
@@ -372,13 +381,7 @@ export const DeserializeObject = <T extends object>(
   const { instance, knownKeys, passUnknownProperties } = mapInstance(jsonObject, classReference, options);
 
   if (passUnknownProperties) {
-    const instanceRecord = instance as JsonRecord;
-
-    for (const key of Object.keys(jsonObject)) {
-      if (!knownKeys.has(key)) {
-        instanceRecord[key] = jsonObject[key];
-      }
-    }
+    copyUnknownProperties(jsonObject, instance, knownKeys);
   }
 
   return instance;
@@ -392,14 +395,14 @@ export const DeserializeObject = <T extends object>(
  */
 export const SerializeObject = (instance: object, options?: SerializeOptions): object => {
   const json: JsonRecord = {};
-  const instanceRecord = instance as JsonRecord;
+  const constructor: Function | undefined = Object.getPrototypeOf(instance)?.constructor;
 
-  if (instance.constructor === Object) {
+  if (constructor === undefined || constructor === Object) {
     return json;
   }
 
   const properties = new Map<string, IJsonPropertyMetadata>();
-  const passUnknownProperties = collectProperties(instance, instance.constructor, properties) || options?.passUnknownProperties;
+  const passUnknownProperties = collectProperties(instance, constructor, properties) || options?.passUnknownProperties;
   const knownKeys = new Set<string>();
 
   for (const [propertyKey, property] of properties) {
@@ -408,11 +411,7 @@ export const SerializeObject = (instance: object, options?: SerializeOptions): o
   }
 
   if (passUnknownProperties) {
-    for (const key of Object.keys(instance)) {
-      if (!knownKeys.has(key)) {
-        json[key] = instanceRecord[key];
-      }
-    }
+    copyUnknownProperties(instance, json, knownKeys);
   }
 
   return json;

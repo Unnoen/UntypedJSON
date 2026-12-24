@@ -503,3 +503,37 @@ describe("mapClassProperties with inheritance", () => {
     }).toThrow("Property sameName is not defined in the JSON.");
   });
 });
+
+describe("unsafe unknown keys", () => {
+  class TestClass {
+    @JsonProperty("t", JsonType.STRING)
+    public test: string;
+  }
+
+  it("should not let the JSON replace the prototype", () => {
+    const json = '{"t": "test", "__proto__": {"isAdmin": true}}';
+    const deserialized = DeserializeObject(json, TestClass, { passUnknownProperties: true });
+
+    expect(deserialized).toBeInstanceOf(TestClass);
+    expect(Reflect.get(deserialized, "isAdmin")).toBeUndefined();
+    expect(Object.hasOwn(deserialized, "__proto__")).toBe(false);
+  });
+
+  it("should not let an own __proto__ key replace the prototype of the output", () => {
+    const instance = new TestClass();
+    instance.test = "test";
+    Object.defineProperty(instance, "__proto__", { enumerable: true, value: { isAdmin: true } });
+
+    const json = SerializeObject(instance, { passUnknownProperties: true });
+
+    expect(Object.getPrototypeOf(json)).toBe(Object.prototype);
+    expect(Reflect.get(json, "isAdmin")).toBeUndefined();
+  });
+
+  it("should still map the instance when the JSON has a constructor key", () => {
+    const json = { constructor: "kept", t: "test" };
+    const deserialized = DeserializeObject(JSON.stringify(json), TestClass, { passUnknownProperties: true });
+
+    expect(SerializeObject(deserialized, { passUnknownProperties: true })).toStrictEqual(json);
+  });
+});
