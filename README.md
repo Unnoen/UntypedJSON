@@ -19,7 +19,9 @@ Designed to be lightweight with no dependencies. Your bundler will thank you.
 Offers both CommonJS and ES Module builds, so you can use it with Node.js, Webpack, Rollup, Parcel, Vite etc.
 
 - [Installation](#installation)
+- [Upgrading to v3](#upgrading-to-v3)
 - [Usage](#usage)
+  - [Decorator modes](#decorator-modes)
   - [Simple Types](#simple-types)
   - [Arrays](#arrays)
   - [Nested Classes](#nested-classes)
@@ -48,6 +50,16 @@ Yarn
 
 `yarn add @unnoen/untypedjson`
 
+## Upgrading to v3
+
+v3 is a breaking release. Most code needs no changes, but read these if you use converters or `PropertyNullability.PASS`.
+
+- **`JsonConverter.Serialize` now actually runs when serializing.** Previously `SerializeObject` called the converter's `Deserialize` method instead, so any converter that wasn't symmetric silently produced wrong output. If you worked around this by making `Deserialize` do double duty, remove the workaround.
+- **`JsonConverter` takes a second type parameter**: `JsonConverter<T, TJson = any>`. Converter signatures should now be `Serialize(value: T): TJson` and `Deserialize(value: TJson): T`. If you previously wrote `Deserialize(value: JsonType.STRING)`, write `Deserialize(value: string)`.
+- **`PropertyNullability.PASS` now works.** It never matched before, so PASS properties were type checked and threw on null. They now pass the value through as intended.
+- **Arrays of converters now work.** `@JsonProperty("dates", [DateConverter])` previously produced empty objects.
+- **TC39 standard decorators are supported** alongside legacy ones. See [Decorator modes](#decorator-modes).
+
 ## Usage
 
 It's super simple to use.
@@ -58,7 +70,19 @@ Then use the `DeserializeObject` function to parse the JSON string or object int
 
 Or use the `SerializeObject` function to convert your class instance into a JSON object, ready to be stringified.
 
-Make sure you have this option enabled in your `tsconfig.json`:
+### Decorator modes
+
+UntypedJSON works with **both** TC39 standard decorators and legacy `experimentalDecorators`. You don't configure anything in UntypedJSON; it detects which one your compiler is using.
+
+For standard decorators, no tsconfig option is needed - they're the default in TypeScript 5 and above:
+
+```json
+{
+  "compilerOptions": {}
+}
+```
+
+For legacy decorators, opt in as before:
 
 ```json
 {
@@ -68,7 +92,30 @@ Make sure you have this option enabled in your `tsconfig.json`:
 }
 ```
 
-UntypedJSON stores its own metadata, so `emitDecoratorMetadata` and `reflect-metadata` are not required.
+UntypedJSON stores its own metadata, so `emitDecoratorMetadata`, `reflect-metadata` and `Symbol.metadata` are never required.
+
+**Which should you pick?** Standard decorators are the future and are what TypeScript, esbuild and Babel target by default. But note that **Oxc cannot yet lower standard decorators** ([oxc#9170](https://github.com/oxc-project/oxc/issues/9170)), which means Vite 8, Rolldown and tsdown can't compile them. If that's your build tool, either stay on legacy decorators or add the Babel plugin:
+
+```ts
+import babel from "@rolldown/plugin-babel";
+
+export default defineConfig({
+  plugins: [
+    babel({
+      presets: [
+        {
+          preset: () => ({
+            plugins: [["@babel/plugin-proposal-decorators", { version: "2023-11" }]],
+          }),
+          rolldown: { filter: { code: "@" } },
+        },
+      ],
+    }),
+  ],
+});
+```
+
+**One behavioural difference.** Standard field decorators are not told which class declares them, so a base class's properties are registered against the class you actually construct. This only matters if you use `@JsonOptions` on a base class and deserialize a subclass: under legacy decorators the base's own options apply to its properties, whereas under standard decorators the constructed class's options apply to all of them.
 
 ### Simple Types
 
@@ -199,9 +246,9 @@ console.log(employee.salary); // 100000
 
 If you want to allow null or undefined values, just use the `PropertyNullability` enum.
 
-- `PropertyNullability.MAP`will attempt to map the value to the type of the property. (default)
-- `PropertyNullability.IGNORE` will ignore the property if it's null or undefined.
-- `PropertyNullability.PASS` will pass the value as is.
+- `PropertyNullability.MAP` will attempt to map the value to the type of the property, and throws if it's null. (default)
+- `PropertyNullability.IGNORE` will skip the property entirely if it's null or undefined, leaving any default value in place.
+- `PropertyNullability.PASS` will assign the null or undefined through as-is, without type checking it.
 
 ```ts
 import { DeserializeObject, JsonProperty, JsonType, PropertyNullability } from "@unnoen/untypedjson";
@@ -257,17 +304,21 @@ console.log(person.occupation); // Software Engineer
 
 If you want to use a custom deserializer or serializer, just extend the `JsonConverter` class and override the `Deserialize` and `Serialize` methods.
 
+`JsonConverter<T, TJson>` takes two type parameters: `T` is the type your class holds, and `TJson` is the type in the JSON. `TJson` defaults to `any`.
+
+Converters work in arrays too - `@JsonProperty("dates", [DateConverter])` runs the converter over each element.
+
 Make sure you implement your own type checking!
 
 ```ts
 import { DeserializeObject, JsonConverter, JsonProperty, JsonType } from "@unnoen/untypedjson";
 
-class DateConverter extends JsonConverter<Date> {
+class DateConverter extends JsonConverter<Date, string> {
   public Serialize(value: Date): string {
     return value.toISOString();
   }
 
-  public Deserialize(value: JsonType.STRING): Date {
+  public Deserialize(value: string): Date {
     return new Date(value);
   }
 }
