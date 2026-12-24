@@ -30,6 +30,10 @@ const copyUnknownProperties = (from: JsonRecord, to: JsonRecord, knownKeys: Set<
 };
 
 const describeType = (type: unknown): string => {
+  if (Array.isArray(type)) {
+    return `${type.map(describeType).join(" | ")}[]`;
+  }
+
   return typeof type === "function" ? type.name : String(type);
 };
 

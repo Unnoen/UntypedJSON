@@ -969,3 +969,39 @@ describe("Standard decorators: type references", () => {
     }).toThrow("Property next is not a Base. It is null.");
   });
 });
+
+describe("Standard decorators: array type errors", () => {
+  class Item {
+    @JsonProperty("n", JsonType.NUMBER)
+    public n: number;
+  }
+
+  it("should name the class when a null array is rejected", () => {
+    class Holder {
+      @JsonProperty("items", [Item])
+      public items: Item[];
+    }
+
+    class LazyHolder {
+      @JsonProperty("items", [() => Item])
+      public items: Item[];
+    }
+
+    for (const holder of [Holder, LazyHolder]) {
+      expect(() => {
+        DeserializeObject({ items: null }, holder);
+      }).toThrow(/^Property items is not a Item\[\]\. It is null\.$/);
+    }
+  });
+
+  it("should reject type references to multiple types", () => {
+    class Holder {
+      @JsonProperty("items", [() => Item, () => Item])
+      public items: Item[];
+    }
+
+    expect(() => {
+      DeserializeObject({ items: [] }, Holder);
+    }).toThrow("Property items is an array of multiple types. This is not supported.");
+  });
+});

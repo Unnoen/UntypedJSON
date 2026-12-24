@@ -114,6 +114,10 @@ const buildPropertyMetadata = (
           throw new TypeError(`Property ${jsonProperty} has a type reference that does not return a class.`);
         }
 
+        if (array && type.length !== 1) {
+          throw new TypeError(`Property ${jsonProperty} is an array of multiple types. This is not supported.`);
+        }
+
         resolved = buildPropertyMetadata(jsonProperty, array ? [target] : target, nullabilityMode);
       }
 
