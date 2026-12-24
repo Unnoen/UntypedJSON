@@ -30,6 +30,18 @@ const isConverterConstructor = (value: unknown): value is ConverterConstructor =
   return typeof value === "function" && value.prototype instanceof JsonConverter;
 };
 
+const isFieldContext = (value: unknown): value is ClassFieldDecoratorContext => {
+  return typeof value === "object" && value !== null && "kind" in value && value.kind === "field";
+};
+
+const metadataCarrierOf = (instance: unknown): (Function & MetadataCarrier) | undefined => {
+  if (typeof instance !== "object" || instance === null) {
+    return undefined;
+  }
+
+  return instance.constructor;
+};
+
 const createConverter = (converterClass: ConverterConstructor, jsonProperty: string): JsonConverter<any> => {
   const converter = new converterClass();
 
@@ -86,12 +98,18 @@ const buildPropertyMetadata = (
 const registerProperty = (constructor: Function & MetadataCarrier, propertyKey: string, metadata: IJsonPropertyMetadata): void => {
   const classMetadata: IJsonClassMetadata = GetOrCreateClassMetaData(constructor);
 
+  if (classMetadata.properties[propertyKey] === metadata) {
+    return;
+  }
+
   classMetadata.properties[propertyKey] = metadata;
   constructor[MetadataKey] = classMetadata;
 };
 
 /**
  * Decorator for properties that should be serialized and deserialized.
+ *
+ * Works with both TC39 standard decorators and legacy `experimentalDecorators`.
  * @param {string} jsonProperty The name of the property in the JSON.
  * @param {DeserializeType} [type] The type of the property.
  * Can be a primitive type, a class, an array of either, or a JsonConverter.
@@ -111,13 +129,28 @@ const registerProperty = (constructor: Function & MetadataCarrier, propertyKey: 
 export const JsonProperty = (jsonProperty: string, type?: DeserializeType, nullabilityMode?: PropertyNullability) => {
   const metadata = buildPropertyMetadata(jsonProperty, type, nullabilityMode);
 
-  return (target: any, propertyKey: string): void => {
-    registerProperty(target.constructor, propertyKey, metadata);
+  return (target: any, context: string | ClassFieldDecoratorContext): void => {
+    if (isFieldContext(context)) {
+      context.addInitializer(function (this: unknown) {
+        const constructor = metadataCarrierOf(this);
+
+        if (constructor !== undefined) {
+          registerProperty(constructor, String(context.name), metadata);
+        }
+      });
+
+      return;
+    }
+
+    registerProperty(target.constructor, context, metadata);
   };
 };
 
 /**
  * Decorator for classes that should inherit (mix in) other classes.
+ *
+ * Works with both TC39 standard decorators and legacy `experimentalDecorators`,
+ * as both pass the class itself as the first argument.
  * @param {Constructor[]} classes The classes to mix in.
  * @example
  * class Walkable {...}
@@ -141,6 +174,8 @@ export const JsonMixin = (...classes: Constructor[]) => {
 
 /**
  * Decorator function that applies JSON options to a class.
+ *
+ * Works with both TC39 standard decorators and legacy `experimentalDecorators`.
  * @param {IJsonClassOptions} options - The JSON options to apply.
  */
 export const JsonOptions = (options: IJsonClassOptions) => {
