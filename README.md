@@ -52,7 +52,7 @@ Yarn
 
 ## Upgrading to v3
 
-v3 is a breaking release. Most code needs no changes, but read these if you use converters or `PropertyNullability.PASS`.
+v3 is a breaking release. Most code needs no changes, but check this list before upgrading, especially if you use converters, mixins, inheritance or `passUnknownProperties`.
 
 - **`JsonConverter.Serialize` now actually runs when serializing.** Previously `SerializeObject` called the converter's `Deserialize` method instead, so any converter that wasn't symmetric silently produced wrong output. If you worked around this by making `Deserialize` do double duty, remove the workaround.
 - **`JsonConverter` takes a second type parameter**: `JsonConverter<T, TJson = any>`. Converter signatures should now be `Serialize(value: T): TJson` and `Deserialize(value: TJson): T`. If you previously wrote `Deserialize(value: JsonType.STRING)`, write `Deserialize(value: string)`.
@@ -66,6 +66,8 @@ v3 is a breaking release. Most code needs no changes, but read these if you use 
 - **`passUnknownProperties` ignores `__proto__`.** Previously a `__proto__` key in the JSON could replace the prototype of the deserialized object.
 - **Missing property errors no longer include the JSON.** It could contain sensitive values that ended up in logs.
 - **The ESM and CJS builds can be used together.** Previously, decorating a class with one and deserializing it with the other silently gave an empty object.
+- **Null and unset values are handled consistently.** Null JSON, null items in an array of classes, and a value that isn't an array for an array of converters now throw clear errors. When serializing, unset nested classes and arrays are written as `undefined` instead of throwing.
+- **`@JsonProperty` supports getters, setters and `accessor` fields with standard decorators**, as well as normal fields.
 - **`@JsonProperty` throws on members it can't map**, such as static members, and methods or private members with standard decorators. Previously these were silently ignored.
 - **Classes can reference themselves** with `() => MyClass`. This is required with standard decorators, where using the class directly throws. See [Nested Classes](#nested-classes).
 - **TC39 standard decorators are supported** alongside legacy ones. See [Decorator modes](#decorator-modes).
