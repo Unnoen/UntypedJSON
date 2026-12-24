@@ -1,3 +1,5 @@
+import { type JsonConverter } from "./converters";
+import { joinPath, JsonMappingError } from "./errors";
 import {
   copyUnknownProperties,
   GetOrCreateClassMetaData,
@@ -17,14 +19,25 @@ import {
 } from "./types";
 import { describeValue, describeValueWithArticle, isNullish, verifyNullability, verifyType } from "./validate";
 
-const deserializeValue = (value: any, properties: IJsonPropertyMetadata, options?: DeserializeOptions): unknown => {
-  const { classType, converter, nested } = properties;
-
-  if (converter !== undefined) {
+const convertValue = (value: unknown, converter: JsonConverter<any>, path: string): unknown => {
+  try {
     return converter.Deserialize(value);
-  }
+  } catch (error) {
+    const reason = error instanceof Error && error.message !== "" ? ` ${error.message}` : "";
 
-  return nested ? DeserializeObject(value, classType!, options) : value;
+    throw new JsonMappingError(`Property ${path} could not be converted.${reason}`, path, { cause: error });
+  }
+};
+
+const deserializeValue = (
+  value: any,
+  properties: IJsonPropertyMetadata,
+  options: DeserializeOptions | undefined,
+  path: string,
+): unknown => {
+  const { classType, converter } = properties;
+
+  return converter === undefined ? deserializeInstance(value, classType!, options, path) : convertValue(value, converter, path);
 };
 
 /**
@@ -34,6 +47,7 @@ const deserializeValue = (value: any, properties: IJsonPropertyMetadata, options
  * @param {object} json The JSON object to map from.
  * @param {object} instance The instance to map to.
  * @param {DeserializeOptions} options The options for deserialization.
+ * @param {string} parentPath The path of the JSON object.
  * @returns {boolean} Whether a value was assigned.
  */
 const deserializeProperty = (
@@ -41,12 +55,13 @@ const deserializeProperty = (
   properties: IJsonPropertyMetadata,
   json: JsonRecord,
   instance: JsonRecord,
-  options?: DeserializeOptions,
+  options: DeserializeOptions | undefined,
+  parentPath: string,
 ): boolean => {
   const { array, converter, jsonProperty, nested, nullabilityMode } = properties;
   const defaultValue: unknown = instance[propertyKey];
 
-  verifyType(propertyKey, properties, json, isNullish(defaultValue) ? undefined : typeof defaultValue);
+  verifyType(propertyKey, properties, json, parentPath, isNullish(defaultValue) ? undefined : typeof defaultValue);
 
   const value = json[jsonProperty];
 
@@ -61,14 +76,19 @@ const deserializeProperty = (
     }
   }
 
-  if (array && (converter !== undefined || nested)) {
-    instance[propertyKey] = value.map((item: any) => {
-      return deserializeValue(item, properties, options);
-    });
+  if (converter === undefined && !nested) {
+    instance[propertyKey] = value;
     return true;
   }
 
-  instance[propertyKey] = deserializeValue(value, properties, options);
+  const path = joinPath(parentPath, jsonProperty);
+
+  instance[propertyKey] = array
+    ? value.map((item: any, index: number) => {
+        return deserializeValue(item, properties, options, joinPath(path, index));
+      })
+    : deserializeValue(value, properties, options, path);
+
   return true;
 };
 
@@ -153,13 +173,15 @@ const copyMixinValues = (host: JsonRecord, mixin: Function, mapped: MappedInstan
  * @param {object} jsonObject The parsed JSON object.
  * @param {T} classReference The class to instantiate.
  * @param {DeserializeOptions} options The options for deserialization.
+ * @param {string} path The path of the JSON object.
  * @param {Function} isReplaced Whether the host replaces a property, when mapping a mixin. Replaced properties are not mapped.
  * @returns {MappedInstance<T>} The instance, its mapped property names (alone, and combined with their JSON names), the ones left at their default, and whether to pass unknown properties.
  */
 const mapInstance = <T extends object>(
   jsonObject: JsonRecord,
   classReference: new () => T,
-  options?: DeserializeOptions,
+  options: DeserializeOptions | undefined,
+  path: string,
   isReplaced?: (key: string) => boolean,
 ): MappedInstance<T> => {
   const instance = new classReference();
@@ -193,9 +215,9 @@ const mapInstance = <T extends object>(
       declaredKeys.add(propertyKey);
       mappedKeys.add(propertyKey);
       knownKeys.add(propertyKey).add(property.jsonProperty);
-      verifyNullability(property, jsonObject);
+      verifyNullability(property, jsonObject, path);
 
-      if (!deserializeProperty(propertyKey, property, jsonObject, instance, options)) {
+      if (!deserializeProperty(propertyKey, property, jsonObject, instance, options, path)) {
         ignoredKeys.add(propertyKey);
       }
     }
@@ -215,7 +237,7 @@ const mapInstance = <T extends object>(
 
   // Ordered by priority, starting with the last mixin of the most derived class.
   for (const mixin of mixins) {
-    const mapped: MappedInstance<object> = mapInstance(jsonObject, mixin, options, isReplacedByHost);
+    const mapped: MappedInstance<object> = mapInstance(jsonObject, mixin, options, path, isReplacedByHost);
     const { properties } = GetOrCreateClassMetaData(mixin);
 
     copyMixinValues(instance, mixin, mapped);
@@ -262,9 +284,9 @@ const mapInstance = <T extends object>(
 
       mappedKeys.add(classProperty);
       knownKeys.add(classProperty);
-      verifyNullability(property, jsonObject);
+      verifyNullability(property, jsonObject, path);
 
-      if (!deserializeProperty(classProperty, property, jsonObject, instance, options)) {
+      if (!deserializeProperty(classProperty, property, jsonObject, instance, options, path)) {
         ignoredKeys.add(classProperty);
       }
     }
@@ -282,6 +304,21 @@ const mapInstance = <T extends object>(
   return { ignoredKeys, instance, knownKeys, mappedKeys, passUnknownProperties };
 };
 
+const deserializeInstance = <T extends object>(
+  json: JsonRecord,
+  classReference: new () => T,
+  options: DeserializeOptions | undefined,
+  path: string,
+): T => {
+  const { instance, knownKeys, passUnknownProperties } = mapInstance(json, classReference, options, path);
+
+  if (passUnknownProperties) {
+    copyUnknownProperties(json, instance, knownKeys);
+  }
+
+  return instance;
+};
+
 const deserializeArray = <T extends object>(
   json: unknown,
   classReferences: ReadonlyArray<new () => T>,
@@ -294,15 +331,20 @@ const deserializeArray = <T extends object>(
   }
 
   if (!Array.isArray(json)) {
-    throw new TypeError(`json is not an array of ${classReference.name}. It is ${describeValueWithArticle(json)}.`);
+    throw new JsonMappingError(`json is not an array of ${classReference.name}. It is ${describeValueWithArticle(json)}.`, "");
   }
 
   return json.map((item: any, index) => {
+    const path = joinPath("", index);
+
     if (describeValue(item) !== "object") {
-      throw new TypeError(`json is not an array of ${classReference.name}. Item ${index} is ${describeValueWithArticle(item)}.`);
+      throw new JsonMappingError(
+        `json is not an array of ${classReference.name}. Item ${index} is ${describeValueWithArticle(item)}.`,
+        path,
+      );
     }
 
-    return DeserializeObject(item, classReference, options);
+    return deserializeInstance(item, classReference, options, path);
   });
 };
 
@@ -313,8 +355,7 @@ const deserializeArray = <T extends object>(
  * @param {T[]} classReference The class to deserialize each item into, wrapped in an array.
  * @param {DeserializeOptions} options The options for deserialization, applied to every item.
  * @returns {T[]} The deserialized instances of the class.
- * @throws {TypeError} If the JSON is not an array of objects.
- * @throws {ReferenceError} If a property is not defined in the JSON.
+ * @throws {JsonMappingError} If the JSON does not match the class.
  */
 export function DeserializeObject<T extends object>(
   json: object | string,
@@ -328,8 +369,7 @@ export function DeserializeObject<T extends object>(
  * @param {T} classReference The class reference to deserialize the JSON object into.
  * @param {DeserializeOptions} options The options for deserialization.
  * @returns {T} The deserialized instance of the class.
- * @throws {TypeError} If the JSON object is not an object or string.
- * @throws {ReferenceError} If the property is not defined in the JSON.
+ * @throws {JsonMappingError} If the JSON does not match the class.
  */
 export function DeserializeObject<T extends object>(json: object | string, classReference: new () => T, options?: DeserializeOptions): T;
 export function DeserializeObject<T extends object>(
@@ -344,18 +384,12 @@ export function DeserializeObject<T extends object>(
   }
 
   if (typeof parsed !== "object" || parsed === null) {
-    throw new TypeError(`json is not an object or string. It is ${describeValueWithArticle(parsed)}.`);
+    throw new JsonMappingError(`json is not an object or string. It is ${describeValueWithArticle(parsed)}.`, "");
   }
 
   if (Array.isArray(parsed)) {
-    throw new TypeError(`json is an array. Use [${classReference.name}] to deserialize an array.`);
+    throw new JsonMappingError(`json is an array. Use [${classReference.name}] to deserialize an array.`, "");
   }
 
-  const { instance, knownKeys, passUnknownProperties } = mapInstance(parsed, classReference, options);
-
-  if (passUnknownProperties) {
-    copyUnknownProperties(parsed, instance, knownKeys);
-  }
-
-  return instance;
+  return deserializeInstance(parsed, classReference, options, "");
 }

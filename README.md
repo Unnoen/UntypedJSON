@@ -31,6 +31,7 @@ Offers both CommonJS and ES Module builds, so you can use it with Node.js, Webpa
   - [Default Values](#default-values)
   - [Custom Deserializers & Serializers](#custom-deserializers--serializers)
   - [Mixins](#mixins)
+  - [Errors](#errors)
 - [Contributing](#contributing)
 - [License](#license)
 - [Acknowledgements](#acknowledgements)
@@ -67,6 +68,7 @@ v3 is a breaking release. Most code needs no changes, but check this list before
 - **`@JsonOptions` now applies when serializing.** `passUnknownProperties` was ignored by `SerializeObject`, and `defaultNullabilityMode` only took effect once the class had been deserialized.
 - **Overriding an inherited `@JsonProperty` now replaces it.** Previously the parent's mapping was still required when deserializing and still written when serializing.
 - **`passUnknownProperties` ignores `__proto__`.** Previously a `__proto__` key in the JSON could replace the prototype of the deserialized object.
+- **Errors caused by the JSON are now a `JsonMappingError` with a `path`**, such as `items[1].n`. Missing properties are no longer a `ReferenceError`, and errors thrown by a converter's `Deserialize` are now wrapped, with the original in `cause`. Some messages have changed too. See [Errors](#errors).
 - **Missing property errors no longer include the JSON.** It could contain sensitive values that ended up in logs.
 - **The ESM and CJS builds can be used together.** Previously, decorating a class with one and deserializing it with the other silently gave an empty object.
 - **Null and unset values are handled consistently.** Null JSON, null items in an array of classes, and a value that isn't an array for an array of converters now throw clear errors. When serializing, unset nested classes and arrays are written as `undefined` instead of throwing.
@@ -457,6 +459,42 @@ const employee = DeserializeObject(jsonString, EmployeePerson);
 console.log(employee.name); // John Doe
 console.log(employee.salary); // 100000
 ```
+
+### Errors
+
+If the JSON doesn't match your class, `DeserializeObject` throws a `JsonMappingError`. Its `path` tells you where the problem is, using the names in the JSON.
+
+```ts
+import { DeserializeObject, JsonMappingError, JsonProperty } from "@unnoen/untypedjson";
+
+class Item {
+  @JsonProperty("n", Number)
+  public quantity: number;
+}
+
+class Order {
+  @JsonProperty("items", [Item])
+  public items: Item[];
+}
+
+try {
+  DeserializeObject('{"items": [{"n": 1}, {"n": "2"}]}', Order);
+} catch (error) {
+  if (error instanceof JsonMappingError) {
+    console.log(error.path); // items[1].n
+    console.log(error.message); // Property items[1].n is not a number. It is a string.
+  }
+}
+```
+
+- Names that aren't valid identifiers are quoted, such as `items[1]["first name"]`.
+- The path is empty if the problem is the JSON itself, such as `null` instead of an object.
+- If an array contains an invalid item, the message names the array and the path points to the item.
+- If a converter's `Deserialize` throws, the original error is in `error.cause`. If that converter calls `DeserializeObject` itself, the path stops at the value passed to the converter, and `error.cause` has the rest.
+
+`JsonMappingError` extends `TypeError`. Mistakes in your classes, such as a property without a type, throw a plain `TypeError`, and invalid JSON strings throw a `SyntaxError` as usual.
+
+If your app loads both the ESM and CJS builds, check `error.name === "JsonMappingError"` instead of using `instanceof`.
 
 ## Configuration
 

@@ -327,7 +327,7 @@ describe("JsonProperty Type Tests", () => {
         },
         TestClass,
       );
-    }).toThrow("Property t is not an array of string. It is an array of number.");
+    }).toThrow("Property t is not an array of string. Item 0 is a number.");
   });
 
   it("should throw an error when deserializing a property with the wrong type in a class", () => {
@@ -350,7 +350,7 @@ describe("JsonProperty Type Tests", () => {
         },
         Parent,
       );
-    }).toThrow("Property t is not a string. It is a number.");
+    }).toThrow("Property c.t is not a string. It is a number.");
   });
 
   it("should infer the type from the default value if type not passed", () => {

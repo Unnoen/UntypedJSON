@@ -74,7 +74,7 @@ describe("arrays where a class is expected", () => {
   it("should be rejected", () => {
     expect(() => DeserializeObject([{ t: "a" }], Optional)).toThrow("json is an array. Use [Optional] to deserialize an array.");
     expect(() => DeserializeObject({ one: [] }, Parent)).toThrow("Property one is not an object. It is an array.");
-    expect(() => DeserializeObject({ many: [[]] }, Parent)).toThrow("Property many is not an array of Optional. It is an array of array.");
+    expect(() => DeserializeObject({ many: [[]] }, Parent)).toThrow("Property many is not an array of Optional. Item 0 is an array.");
   });
 
   it("should still be accepted by types that allow them", () => {

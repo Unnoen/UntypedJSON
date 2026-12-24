@@ -1,3 +1,4 @@
+import { joinPath, JsonMappingError } from "./errors";
 import { type JsonRecord } from "./metadata";
 import { type DeserializeType, type IJsonPropertyMetadata, JsonType, PropertyNullability } from "./types";
 
@@ -34,15 +35,21 @@ const describeType = (type: unknown): string => {
   return typeof type === "function" ? type.name : String(type);
 };
 
+const mappingError = (properties: IJsonPropertyMetadata, parentPath: string, problem: string): JsonMappingError => {
+  const path = joinPath(parentPath, properties.jsonProperty);
+
+  return new JsonMappingError(`Property ${path} ${problem}`, path);
+};
+
 /**
  * Verifies that the JSON object has all the required properties.
  * @param {IJsonPropertyMetadata} properties The property metadata.
  * @param {object} json The JSON object.
+ * @param {string} parentPath The path of the JSON object.
  * @returns {void}
- * @throws {ReferenceError} If the property is not defined in the JSON.
- * @throws {TypeError} If the property is null and nullability mode is MAP.
+ * @throws {JsonMappingError} If the property is not defined in the JSON, or is null and nullability mode is MAP.
  */
-export const verifyNullability = (properties: IJsonPropertyMetadata, json: JsonRecord): void => {
+export const verifyNullability = (properties: IJsonPropertyMetadata, json: JsonRecord, parentPath: string): void => {
   const { nullabilityMode, jsonProperty } = properties;
 
   if (nullabilityMode === PropertyNullability.IGNORE && (json[jsonProperty] === null || json[jsonProperty] === undefined)) {
@@ -54,11 +61,11 @@ export const verifyNullability = (properties: IJsonPropertyMetadata, json: JsonR
   }
 
   if (nullabilityMode === PropertyNullability.MAP && json[jsonProperty] === null) {
-    throw new TypeError(`Property ${jsonProperty} is not a ${describeType(properties.type)}. It is null.`);
+    throw mappingError(properties, parentPath, `is not a ${describeType(properties.type)}. It is null.`);
   }
 
   if (!Object.prototype.hasOwnProperty.call(json, jsonProperty)) {
-    throw new ReferenceError(`Property ${jsonProperty} is not defined in the JSON.`);
+    throw mappingError(properties, parentPath, `is not defined in the JSON.`);
   }
 };
 
@@ -67,11 +74,19 @@ export const verifyNullability = (properties: IJsonPropertyMetadata, json: JsonR
  * @param {string} propertyKey The property key.
  * @param {IJsonPropertyMetadata} properties The property metadata.
  * @param {object} json The JSON object.
+ * @param {string} parentPath The path of the JSON object.
  * @param {string} inferredType The inferred type from the default property value.
  * @returns {void}
- * @throws {TypeError} If the type is incorrect or the property is an array of multiple types.
+ * @throws {JsonMappingError} If the type is incorrect.
+ * @throws {TypeError} If the property has no type or is an array of multiple types.
  */
-export const verifyType = (propertyKey: string, properties: IJsonPropertyMetadata, json: JsonRecord, inferredType?: string): void => {
+export const verifyType = (
+  propertyKey: string,
+  properties: IJsonPropertyMetadata,
+  json: JsonRecord,
+  parentPath: string,
+  inferredType?: string,
+): void => {
   const { jsonProperty, nullabilityMode } = properties;
 
   if (properties.converter !== undefined) {
@@ -79,7 +94,7 @@ export const verifyType = (propertyKey: string, properties: IJsonPropertyMetadat
     const allowed = isNullish(value) && nullabilityMode !== PropertyNullability.MAP;
 
     if (properties.array && !allowed && !Array.isArray(value)) {
-      throw new TypeError(`Property ${jsonProperty} is not an array. It is a ${describeValue(value)}.`);
+      throw mappingError(properties, parentPath, `is not an array. It is a ${describeValue(value)}.`);
     }
 
     return;
@@ -108,7 +123,7 @@ export const verifyType = (propertyKey: string, properties: IJsonPropertyMetadat
 
   if (Array.isArray(type)) {
     if (!Array.isArray(json[jsonProperty])) {
-      throw new TypeError(`Property ${jsonProperty} is not an array. It is a ${typeof json[jsonProperty]}.`);
+      throw mappingError(properties, parentPath, `is not an array. It is a ${typeof json[jsonProperty]}.`);
     }
 
     if (type.length !== 1) {
@@ -120,12 +135,15 @@ export const verifyType = (propertyKey: string, properties: IJsonPropertyMetadat
       return;
     }
 
-    for (const item of json[jsonProperty]) {
+    for (const [index, item] of json[jsonProperty].entries()) {
       const matches = typeof arrayType === "function" ? describeValue(item) === "object" : typeof item === arrayType;
 
       if (!matches) {
-        throw new TypeError(
-          `Property ${jsonProperty} is not an array of ${describeType(arrayType)}. It is an array of ${describeValue(item)}.`,
+        const path = joinPath(parentPath, jsonProperty);
+
+        throw new JsonMappingError(
+          `Property ${path} is not an array of ${describeType(arrayType)}. Item ${index} is ${describeValueWithArticle(item)}.`,
+          joinPath(path, index),
         );
       }
     }
@@ -134,18 +152,20 @@ export const verifyType = (propertyKey: string, properties: IJsonPropertyMetadat
   }
 
   if (typeof type === "function" && Array.isArray(json[jsonProperty])) {
-    throw new TypeError(`Property ${jsonProperty} is not an object. It is an array.`);
+    throw mappingError(properties, parentPath, `is not an object. It is an array.`);
   }
 
   if (typeof type === "function" && typeof json[jsonProperty] !== "object") {
-    throw new TypeError(`Property ${jsonProperty} is not an object. It is a ${typeof json[jsonProperty]}.`);
+    throw mappingError(properties, parentPath, `is not an object. It is a ${typeof json[jsonProperty]}.`);
   } else if (typeof type === "function" && typeof json[jsonProperty] === "object") {
     return;
   }
 
   if (type !== typeof json[jsonProperty] && type !== JsonType.ANY) {
-    throw new TypeError(
-      `Property ${jsonProperty} is not a ${describeType(type)}${inferredType ? " (inferred)" : ""}. It is a ${typeof json[jsonProperty]}.`,
+    throw mappingError(
+      properties,
+      parentPath,
+      `is not a ${describeType(type)}${inferredType ? " (inferred)" : ""}. It is a ${typeof json[jsonProperty]}.`,
     );
   }
 };

@@ -291,7 +291,7 @@ describe("null handling", () => {
   it("should reject null items in an array of classes", () => {
     expect(() => {
       DeserializeObject({ many: [{ c: "a" }, null] }, Parent);
-    }).toThrow("Property many is not an array of Child. It is an array of null.");
+    }).toThrow("Property many is not an array of Child. Item 1 is null.");
   });
 
   it("should reject a value that is not an array for an array of converters", () => {
