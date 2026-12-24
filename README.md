@@ -59,7 +59,8 @@ v3 is a breaking release. Most code needs no changes, but check this list before
 - **`PropertyNullability.PASS` now works.** It never matched before, so PASS properties were type checked and threw on null. They now pass the value through as intended.
 - **Arrays of converters now work.** `@JsonProperty("dates", [DateConverter])` previously produced empty objects.
 - **Mixin properties are now serialized.** `SerializeObject` previously left out anything added by `@JsonMixin`.
-- **Mixins keep the getters, setters and methods they inherit**, from their parent classes and from their own mixins. Previously only members declared directly on the mixin were copied. Members of the class you're mixing into take priority over these.
+- **Mixins keep the getters, setters and methods they inherit**, from their parent classes and from their own mixins. Previously only members declared directly on the mixin were copied.
+- **The class you mix into always wins over its mixins**, including anything it inherits from its parents. Previously a mixin replaced methods, getters and default values of the same name. If you relied on a mixin overriding a parent's method, call the mixin's version from your class instead.
 - **`mapClassProperties` works with inheritance and mixins.** Previously it also required inherited and mixin properties under their class names, and threw when they were missing.
 - **`passUnknownProperties` only copies keys nothing else maps.** Inherited and mixin properties are no longer duplicated under their JSON names, and an unknown key can no longer overwrite a mapped property.
 - **`@JsonOptions` now applies when serializing.** `passUnknownProperties` was ignored by `SerializeObject`, and `defaultNullabilityMode` only took effect once the class had been deserialized.
@@ -380,6 +381,8 @@ Ever wanted to add properties to a class from multiple other classes? Well now y
 Use `@JsonMixin` to inherit properties from multiple classes. It also inherits the `@JsonProperty` decorators and getters/setters.
 
 Make sure to define the interface for the class you're mixing in!
+
+If a name is used more than once, the class you're mixing into wins, including anything it inherits from its parents. After that, later mixins win over earlier ones.
 
 ```ts
 import { DeserializeObject, JsonMixin, JsonProperty, JsonType } from "@unnoen/untypedjson";

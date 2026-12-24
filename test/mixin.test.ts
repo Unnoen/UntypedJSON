@@ -433,3 +433,236 @@ describe("inherited mixin members", () => {
     expect(host.swim()).toBe("swimmer");
   });
 });
+
+describe("mixin priority", () => {
+  class Mixin {
+    @JsonProperty("n", JsonType.STRING)
+    public name: string;
+
+    public label: string = "mixin";
+
+    public speak(): string {
+      return "mixin";
+    }
+  }
+
+  const json = { n: "value" };
+
+  it("should prefer methods of the host, its parents and its subclasses", () => {
+    class Parent {
+      public speak(): string {
+        return "parent";
+      }
+    }
+
+    @JsonMixin(Mixin)
+    class Inheriting extends Parent {
+      public undecorated: string = "";
+    }
+
+    @JsonMixin(Mixin)
+    class Declaring {
+      public speak(): string {
+        return "host";
+      }
+    }
+
+    interface Applied extends Mixin {}
+
+    @JsonMixin(Mixin)
+    class Applied {
+      public undecorated: string = "";
+    }
+
+    class Subclass extends Applied {
+      public override speak(): string {
+        return "subclass";
+      }
+    }
+
+    expect(DeserializeObject(json, Inheriting).speak()).toBe("parent");
+    expect(DeserializeObject(json, Declaring).speak()).toBe("host");
+    expect(DeserializeObject(json, Applied).speak()).toBe("mixin");
+    expect(DeserializeObject(json, Subclass).speak()).toBe("subclass");
+  });
+
+  it("should keep the defaults of the host for undecorated fields", () => {
+    @JsonMixin(Mixin)
+    class Host {
+      public label: string = "host";
+    }
+
+    expect(DeserializeObject(json, Host).label).toBe("host");
+  });
+
+  it("should fill in fields the host only declares for typing", () => {
+    class Computed {
+      public get total(): number {
+        return 5;
+      }
+    }
+
+    @JsonMixin(Mixin, Computed)
+    class Host {
+      public name: string;
+
+      public label: string;
+
+      public total: number;
+    }
+
+    const host = DeserializeObject(json, Host);
+
+    expect([host.name, host.label, host.total]).toEqual(["value", "mixin", 5]);
+  });
+
+  it("should drop a mixin property the host replaces with a method or getter", () => {
+    @JsonMixin(Mixin)
+    class WithMethod {
+      public name(): string {
+        return "host";
+      }
+    }
+
+    @JsonMixin(Mixin)
+    class WithGetter {
+      public get name(): string {
+        return "host";
+      }
+    }
+
+    const withMethod = DeserializeObject({}, WithMethod);
+    const withGetter = DeserializeObject({}, WithGetter);
+
+    expect(withMethod.name()).toBe("host");
+    expect(withGetter.name).toBe("host");
+    expect(SerializeObject(withMethod)).toStrictEqual({});
+    expect(SerializeObject(withGetter)).toStrictEqual({});
+  });
+
+  it("should assign mixin properties through a setter of the host", () => {
+    @JsonMixin(Mixin)
+    class Host {
+      public stored: string = "";
+
+      public get name(): string {
+        return this.stored;
+      }
+
+      public set name(value: string) {
+        this.stored = value.toUpperCase();
+      }
+    }
+
+    const host = DeserializeObject(json, Host);
+
+    expect(host.name).toBe("VALUE");
+    expect(SerializeObject(host)).toStrictEqual({ n: "VALUE" });
+  });
+
+  it("should not require the JSON name of a property the host or its parents remap", () => {
+    @JsonMixin(Mixin)
+    class Host {
+      @JsonProperty("h", JsonType.STRING)
+      public name: string;
+    }
+
+    class Parent {
+      @JsonProperty("p", JsonType.STRING)
+      public name: string;
+    }
+
+    @JsonMixin(Mixin)
+    class Child extends Parent {
+      public undecorated: string = "";
+    }
+
+    const host = DeserializeObject({ h: "host" }, Host);
+    const child = DeserializeObject({ p: "parent" }, Child);
+
+    expect(host.name).toBe("host");
+    expect(child.name).toBe("parent");
+    expect(SerializeObject(host)).toStrictEqual({ h: "host" });
+    expect(SerializeObject(child)).toStrictEqual({ p: "parent" });
+  });
+
+  it("should not let a mixin of the parent replace a property of the subclass", () => {
+    @JsonMixin(Mixin)
+    class Parent {
+      public undecorated: string = "";
+    }
+
+    class Child extends Parent {
+      @JsonProperty("c", JsonType.STRING)
+      public name: string;
+    }
+
+    const child = DeserializeObject({ c: "child", n: "mixin" }, Child);
+
+    expect(child.name).toBe("child");
+    expect(SerializeObject(child)).toStrictEqual({ c: "child" });
+  });
+
+  it("should prefer later mixins, and mixins of the subclass over those of the parent", () => {
+    class Other {
+      @JsonProperty("o", JsonType.STRING)
+      public name: string;
+
+      public speak(): string {
+        return "other";
+      }
+    }
+
+    interface Host extends Other {}
+
+    @JsonMixin(Mixin, Other)
+    class Host {
+      public undecorated: string = "";
+    }
+
+    interface Child extends Mixin {}
+
+    @JsonMixin(Mixin)
+    class Child extends Host {}
+
+    const host = DeserializeObject({ o: "other" }, Host);
+    const child = DeserializeObject(json, Child);
+
+    expect([host.name, host.speak()]).toEqual(["other", "other"]);
+    expect(SerializeObject(host)).toStrictEqual({ o: "other" });
+    expect([child.name, child.speak()]).toEqual(["value", "mixin"]);
+    expect(SerializeObject(child)).toStrictEqual(json);
+  });
+
+  it("should keep mapped getters and setters working around fields of the host", () => {
+    class Trimmed {
+      public stored: string = "";
+
+      @JsonProperty("t", JsonType.STRING)
+      public get text(): string {
+        return this.stored;
+      }
+
+      public set text(value: string) {
+        this.stored = value.trim();
+      }
+    }
+
+    @JsonMixin(Trimmed)
+    class Declared {
+      public text: string;
+    }
+
+    @JsonMixin(Trimmed)
+    class WithDefault {
+      public text: string = "default";
+    }
+
+    for (const target of [Declared, WithDefault]) {
+      const host = DeserializeObject({ t: " text " }, target);
+
+      expect(host.text).toBe("text");
+      expect(SerializeObject(host)).toStrictEqual({ t: "text" });
+    }
+  });
+});

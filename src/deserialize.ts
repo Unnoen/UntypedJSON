@@ -1,4 +1,12 @@
-import { copyUnknownProperties, GetOrCreateClassMetaData, type JsonRecord, resolveProperty } from "./metadata";
+import {
+  copyUnknownProperties,
+  GetOrCreateClassMetaData,
+  hasMember,
+  isReadOnlyMember,
+  type JsonRecord,
+  prototypesOf,
+  resolveProperty,
+} from "./metadata";
 import {
   type DeserializeOptions,
   type IJsonClassMetadata,
@@ -69,16 +77,6 @@ const ownMembers = (source: object): Array<[string, PropertyDescriptor]> => {
   });
 };
 
-const prototypesOf = (prototype: object | null): object[] => {
-  const prototypes: object[] = [];
-
-  for (let current = prototype; current !== null && current !== Object.prototype; current = Object.getPrototypeOf(current)) {
-    prototypes.push(current);
-  }
-
-  return prototypes;
-};
-
 /**
  * Collects the getters, setters and methods a mixin has but does not declare itself.
  * These come from its own mixins, which are defined on the instance, and from its parents, where the nearest one wins.
@@ -110,17 +108,53 @@ type MappedInstance<T> = {
 };
 
 /**
+ * Copies the values of a mapped mixin onto its host.
+ * Undecorated fields only fill in what the host leaves undefined.
+ * @param {object} host The instance to copy to.
+ * @param {Function} mixin The mixin class.
+ * @param {MappedInstance<object>} mapped The mapped instance of the mixin.
+ * @returns {void}
+ */
+const copyMixinValues = (host: JsonRecord, mixin: Function, mapped: MappedInstance<object>): void => {
+  const source = mapped.instance as JsonRecord;
+  const { properties } = GetOrCreateClassMetaData(mixin);
+  const hostPrototype: object = Object.getPrototypeOf(host);
+  const isEnumerable = (key: PropertyKey): boolean => {
+    return Object.prototype.propertyIsEnumerable.call(source, key);
+  };
+
+  for (const key of mapped.mappedKeys) {
+    // Mapped getters and setters are copied as members instead, unless the host has its own value or setter.
+    const copyable = isEnumerable(key) || properties[key]?.accessor || host[key] !== undefined || hasMember(hostPrototype, key);
+
+    if (copyable && (source[key] !== undefined || !(key in host))) {
+      host[key] = source[key];
+    }
+  }
+
+  for (const key of Reflect.ownKeys(source)) {
+    const mapsKey = typeof key === "string" && mapped.mappedKeys.has(key);
+
+    if (!mapsKey && isEnumerable(key) && Reflect.get(host, key) === undefined && !isReadOnlyMember(hostPrototype, key)) {
+      Reflect.set(host, key, Reflect.get(source, key));
+    }
+  }
+};
+
+/**
  * Creates an instance of a class and maps every declared property onto it, including those of its parents and mixins.
  * Unknown properties are left to the caller, as they can only be identified once everything has been mapped.
  * @param {object} jsonObject The parsed JSON object.
  * @param {T} classReference The class to instantiate.
  * @param {DeserializeOptions} options The options for deserialization.
+ * @param {Function} isReplaced Whether the host replaces a property, when mapping a mixin. Replaced properties are not mapped.
  * @returns {MappedInstance<T>} The instance, its mapped property names (alone, and combined with their JSON names), and whether to pass unknown properties.
  */
 const mapInstance = <T extends object>(
   jsonObject: JsonRecord,
   classReference: new () => T,
   options?: DeserializeOptions,
+  isReplaced?: (key: string) => boolean,
 ): MappedInstance<T> => {
   const instance = new classReference();
   const instanceRecord = instance as JsonRecord;
@@ -128,7 +162,7 @@ const mapInstance = <T extends object>(
   const declaredKeys = new Set<string>();
   const mappedKeys = new Set<string>();
   const knownKeys = new Set<string>();
-  const inheritedMembers = new Map<string, PropertyDescriptor>();
+  const mixins: Array<new () => any> = [];
   let classPropertyOptions: IJsonClassOptions | undefined;
   let passUnknownProperties = false;
   let classConstructor = classReference;
@@ -138,55 +172,16 @@ const mapInstance = <T extends object>(
 
     passUnknownProperties ||= classMetadata.options?.passUnknownProperties === true || options?.passUnknownProperties === true;
 
-    const classMembers = new Map<string, PropertyDescriptor>();
-
-    for (const mixin of classMetadata.mixins) {
-      const mapped = mapInstance(jsonObject, mixin, options);
-      Object.assign(instance, mapped.instance);
-
-      passUnknownProperties ||= mapped.passUnknownProperties;
-      for (const key of mapped.knownKeys) {
-        knownKeys.add(key);
-      }
-      for (const key of mapped.mappedKeys) {
-        mappedKeys.add(key);
-      }
-
-      const mixinProperties = GetOrCreateClassMetaData(mixin).properties;
-      for (const [mixinKey, property] of Object.entries(mixinProperties)) {
-        if (property.accessor) {
-          const value: unknown = Reflect.get(mapped.instance, mixinKey);
-          Object.defineProperty(instance, mixinKey, { configurable: true, enumerable: true, value, writable: true });
-        }
-      }
-
-      const mixinKeys = Object.getOwnPropertyNames(mixin.prototype);
-      for (const mixinKey of mixinKeys) {
-        const descriptor = Object.getOwnPropertyDescriptor(mixin.prototype, mixinKey);
-        if (descriptor !== undefined && mixinKey !== "constructor" && !mixinProperties[mixinKey]?.accessor) {
-          Object.defineProperty(instance, mixinKey, descriptor);
-        }
-      }
-
-      for (const [key, descriptor] of collectInheritedMembers(mixin, mapped.instance)) {
-        classMembers.set(key, descriptor);
-      }
+    for (let index = classMetadata.mixins.length - 1; index >= 0; index--) {
+      mixins.push(classMetadata.mixins[index]);
     }
 
-    for (const [key, descriptor] of classMembers) {
-      if (!inheritedMembers.has(key)) {
-        inheritedMembers.set(key, descriptor);
-      }
-    }
-
-    const propertyKeys = Object.keys(classMetadata.properties);
-
-    for (const propertyKey of propertyKeys) {
-      if (declaredKeys.has(propertyKey)) {
+    for (const [propertyKey, declared] of Object.entries(classMetadata.properties)) {
+      if (declaredKeys.has(propertyKey) || isReplaced?.(propertyKey)) {
         continue;
       }
 
-      const property = resolveProperty(classMetadata.properties[propertyKey], classMetadata.options);
+      const property = resolveProperty(declared, classMetadata.options);
 
       declaredKeys.add(propertyKey);
       mappedKeys.add(propertyKey);
@@ -202,9 +197,44 @@ const mapInstance = <T extends object>(
     classConstructor = Object.getPrototypeOf(classConstructor);
   }
 
+  const directMembers = new Map<string, PropertyDescriptor>();
+  const inheritedMembers = new Map<string, PropertyDescriptor>();
+  const isReplacedByHost = (key: string): boolean => {
+    return mappedKeys.has(key) || isReadOnlyMember(classReference.prototype, key) || isReplaced?.(key) === true;
+  };
+
+  // Ordered by priority, starting with the last mixin of the most derived class.
+  for (const mixin of mixins) {
+    const mapped: MappedInstance<object> = mapInstance(jsonObject, mixin, options, isReplacedByHost);
+    const { properties } = GetOrCreateClassMetaData(mixin);
+
+    copyMixinValues(instance, mixin, mapped);
+    passUnknownProperties ||= mapped.passUnknownProperties;
+
+    for (const key of mapped.knownKeys) {
+      knownKeys.add(key);
+    }
+
+    for (const key of mapped.mappedKeys) {
+      mappedKeys.add(key);
+    }
+
+    for (const [key, descriptor] of ownMembers(mixin.prototype)) {
+      if (!directMembers.has(key) && !properties[key]?.accessor) {
+        directMembers.set(key, descriptor);
+      }
+    }
+
+    for (const [key, descriptor] of collectInheritedMembers(mixin, mapped.instance)) {
+      if (!inheritedMembers.has(key)) {
+        inheritedMembers.set(key, descriptor);
+      }
+    }
+  }
+
   if (classPropertyOptions !== undefined) {
     for (const classProperty of Object.keys(instance)) {
-      if (mappedKeys.has(classProperty)) {
+      if (mappedKeys.has(classProperty) || isReplaced?.(classProperty)) {
         continue;
       }
 
@@ -223,14 +253,11 @@ const mapInstance = <T extends object>(
     }
   }
 
-  const hostPrototypes = prototypesOf(Object.getPrototypeOf(instance));
+  for (const [key, descriptor] of new Map([...inheritedMembers, ...directMembers])) {
+    // A field the host only declares for typing is an own property that is undefined.
+    const hasValue = Object.hasOwn(instance, key) && instanceRecord[key] !== undefined;
 
-  for (const [key, descriptor] of inheritedMembers) {
-    const declared = [instance, ...hostPrototypes].some((source) => {
-      return Object.hasOwn(source, key);
-    });
-
-    if (!declared) {
+    if (!declaredKeys.has(key) && !hasValue && !hasMember(classReference.prototype, key)) {
       Object.defineProperty(instance, key, descriptor);
     }
   }

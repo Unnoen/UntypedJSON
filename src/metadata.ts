@@ -61,20 +61,56 @@ const ensureMixinRegistered = (mixin: new () => any): void => {
   }
 };
 
+export const prototypesOf = (prototype: object | null): object[] => {
+  const prototypes: object[] = [];
+
+  for (let current = prototype; current !== null && current !== Object.prototype; current = Object.getPrototypeOf(current)) {
+    prototypes.push(current);
+  }
+
+  return prototypes;
+};
+
+const findMember = (hostPrototype: object, key: PropertyKey): PropertyDescriptor | undefined => {
+  const owner = prototypesOf(hostPrototype).find((prototype) => {
+    return Object.hasOwn(prototype, key);
+  });
+
+  return owner && Object.getOwnPropertyDescriptor(owner, key);
+};
+
+/**
+ * Whether a class prototype, or one of its parents, has a getter, setter or method with this name.
+ */
+export const hasMember = (hostPrototype: object, key: PropertyKey): boolean => {
+  return findMember(hostPrototype, key) !== undefined;
+};
+
+/**
+ * Whether a class prototype, or one of its parents, has a method or a getter without a setter with this name.
+ */
+export const isReadOnlyMember = (hostPrototype: object, key: PropertyKey): boolean => {
+  const member = findMember(hostPrototype, key);
+
+  return member !== undefined && member.set === undefined;
+};
+
 /**
  * Collects the properties of a class, its parents and their mixins. The first declaration of a property wins.
+ * The class and its parents are collected before any mixins, matching the priority used when deserializing.
  * @param {object} instance The instance being serialized.
  * @param {Function} constructor The class to collect from.
  * @param {Map<string, IJsonPropertyMetadata>} properties The map to collect into, keyed by property name.
- * @param {boolean} isMixin Whether the class is a mixin. Mixin properties missing from the instance are skipped.
+ * @param {Function} isReplaced Whether the host replaces a property, when collecting a mixin. Properties missing from the instance are also skipped.
  * @returns {boolean} Whether any of the classes pass unknown properties.
  */
 export const collectProperties = (
   instance: object,
   constructor: Function,
   properties: Map<string, IJsonPropertyMetadata>,
-  isMixin: boolean = false,
+  isReplaced?: (key: string) => boolean,
 ): boolean => {
+  const mixins: Array<new () => any> = [];
   let passUnknownProperties = false;
   let classConstructor = constructor;
 
@@ -83,20 +119,28 @@ export const collectProperties = (
 
     passUnknownProperties ||= classMetadata.options?.passUnknownProperties === true;
 
+    for (let index = classMetadata.mixins.length - 1; index >= 0; index--) {
+      mixins.push(classMetadata.mixins[index]);
+    }
+
     for (const [propertyKey, property] of Object.entries(classMetadata.properties)) {
-      if (!properties.has(propertyKey) && (!isMixin || propertyKey in instance)) {
+      const skipped = isReplaced !== undefined && (isReplaced(propertyKey) || !(propertyKey in instance));
+
+      if (!properties.has(propertyKey) && !skipped) {
         properties.set(propertyKey, resolveProperty(property, classMetadata.options));
       }
     }
 
-    for (let index = classMetadata.mixins.length - 1; index >= 0; index--) {
-      const mixin = classMetadata.mixins[index];
-
-      ensureMixinRegistered(mixin);
-      passUnknownProperties = collectProperties(instance, mixin, properties, true) || passUnknownProperties;
-    }
-
     classConstructor = Object.getPrototypeOf(classConstructor);
+  }
+
+  const isReplacedByHost = (key: string): boolean => {
+    return isReadOnlyMember(constructor.prototype, key) || isReplaced?.(key) === true;
+  };
+
+  for (const mixin of mixins) {
+    ensureMixinRegistered(mixin);
+    passUnknownProperties = collectProperties(instance, mixin, properties, isReplacedByHost) || passUnknownProperties;
   }
 
   return passUnknownProperties;
