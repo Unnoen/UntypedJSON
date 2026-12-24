@@ -99,7 +99,14 @@ For legacy decorators, opt in as before:
 
 UntypedJSON stores its own metadata, so `emitDecoratorMetadata`, `reflect-metadata` and `Symbol.metadata` are never required.
 
-**Which should you pick?** Standard decorators are the future and are what TypeScript, esbuild and Babel target by default. But note that **Oxc cannot yet lower standard decorators** ([oxc#9170](https://github.com/oxc-project/oxc/issues/9170)), which means Vite 8, Rolldown and tsdown can't compile them. If that's your build tool, either stay on legacy decorators or add the Babel plugin:
+**Which should you pick?** Standard decorators are what TypeScript, esbuild and Babel use by default, so they're a good choice for new projects. The proposal is still changing though (it moved back to [Stage 2.7](https://github.com/tc39/proposals#stage-27) in May 2026), so there's no rush to migrate if legacy decorators work for you.
+
+No JavaScript engine runs standard decorators natively yet, so your build tool has to compile them:
+
+- **Rolldown 1.6 and tsdown 0.23.12 or newer** compile them without a plugin, as long as `target` is a specific version such as `es2022`. With `esnext` or no target, they're left as they are.
+- **Vite 8.4.5 and older Vite 8 releases** can't compile them, as they use an earlier version of Rolldown.
+
+If your version can't compile them, either upgrade, stay on legacy decorators, or add the Babel plugin:
 
 ```ts
 import babel from "@rolldown/plugin-babel";
