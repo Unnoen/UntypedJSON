@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": ["vitest/globals"],
+    "experimentalDecorators": false,
+    "strictPropertyInitialization": false
+  },
+  "include": ["**/*.ts", "../*.ts"],
+  "exclude": ["node_modules"]
+}

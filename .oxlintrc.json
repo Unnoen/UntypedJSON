@@ -18,7 +18,14 @@
     {
       "files": ["test/**/*.ts"],
       "rules": {
-        "typescript/no-unsafe-declaration-merging": "off"
+        "typescript/no-unsafe-declaration-merging": "off",
+        "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expectMappingError"] }]
+      }
+    },
+    {
+      "files": ["test/**/typing.ts"],
+      "rules": {
+        "no-unused-private-class-members": "off"
       }
     }
   ]

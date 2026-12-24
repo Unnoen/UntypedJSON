@@ -19,8 +19,11 @@ Designed to be lightweight with no dependencies. Your bundler will thank you.
 Offers both CommonJS and ES Module builds, so you can use it with Node.js, Webpack, Rollup, Parcel, Vite etc.
 
 - [Installation](#installation)
+- [Upgrading to v3](#upgrading-to-v3)
 - [Usage](#usage)
+  - [Decorator modes](#decorator-modes)
   - [Simple Types](#simple-types)
+  - [Type checking](#type-checking)
   - [Arrays](#arrays)
   - [Nested Classes](#nested-classes)
   - [Extending Classes](#extending-classes)
@@ -28,6 +31,7 @@ Offers both CommonJS and ES Module builds, so you can use it with Node.js, Webpa
   - [Default Values](#default-values)
   - [Custom Deserializers & Serializers](#custom-deserializers--serializers)
   - [Mixins](#mixins)
+  - [Errors](#errors)
 - [Contributing](#contributing)
 - [License](#license)
 - [Acknowledgements](#acknowledgements)
@@ -58,7 +62,19 @@ Then use the `DeserializeObject` function to parse the JSON string or object int
 
 Or use the `SerializeObject` function to convert your class instance into a JSON object, ready to be stringified.
 
-Make sure you have this option enabled in your `tsconfig.json`:
+### Decorator modes
+
+UntypedJSON works with **both** TC39 standard decorators and legacy `experimentalDecorators`. You don't configure anything in UntypedJSON; it detects which one your compiler is using.
+
+For standard decorators, no tsconfig option is needed - they're the default in TypeScript 5 and above:
+
+```json
+{
+  "compilerOptions": {}
+}
+```
+
+For legacy decorators, opt in as before:
 
 ```json
 {
@@ -68,7 +84,37 @@ Make sure you have this option enabled in your `tsconfig.json`:
 }
 ```
 
-UntypedJSON stores its own metadata, so `emitDecoratorMetadata` and `reflect-metadata` are not required.
+UntypedJSON stores its own metadata, so `emitDecoratorMetadata`, `reflect-metadata` and `Symbol.metadata` are never required.
+
+**Which should you pick?** Standard decorators are what TypeScript, esbuild and Babel use by default, so they're a good choice for new projects. The proposal is still changing though (it moved back to [Stage 2.7](https://github.com/tc39/proposals#stage-27) in May 2026), so there's no rush to migrate if legacy decorators work for you.
+
+No JavaScript engine runs standard decorators natively yet, so your build tool has to compile them:
+
+- **Rolldown 1.6 and tsdown 0.23.12 or newer** compile them without a plugin, as long as `target` is a specific version such as `es2022`. With `esnext` or no target, they're left as they are.
+- **Vite 8.4.5 and older Vite 8 releases** can't compile them, as they use an earlier version of Rolldown.
+
+If your version can't compile them, either upgrade, stay on legacy decorators, or add the Babel plugin:
+
+```ts
+import babel from "@rolldown/plugin-babel";
+
+export default defineConfig({
+  plugins: [
+    babel({
+      presets: [
+        {
+          preset: () => ({
+            plugins: [["@babel/plugin-proposal-decorators", { version: "2023-11" }]],
+          }),
+          rolldown: { filter: { code: "@" } },
+        },
+      ],
+    }),
+  ],
+});
+```
+
+**One behavioural difference.** Standard field decorators are not told which class declares them, so a base class's properties are registered against the class you actually construct. This only matters if you use `@JsonOptions` on a base class and deserialize a subclass: under legacy decorators the base's own options apply to its properties, whereas under standard decorators the constructed class's options apply to all of them.
 
 ### Simple Types
 
@@ -115,6 +161,39 @@ class Person {
 // ...
 ```
 
+### Type checking
+
+TypeScript checks that the type you pass to `@JsonProperty` matches the property. This needs TypeScript 5.0 or newer.
+
+```ts
+class Person {
+  @JsonProperty("a", Number)
+  public age: string; // Error: The type passed to @JsonProperty does not match the property
+}
+```
+
+The property can be wider or narrower than the type you pass, so enums, string unions, subclasses and nullable properties all work.
+
+These aren't checked at compile time:
+
+- Properties using `JsonType.ANY`, or with no type passed.
+- Whether a property allows null when you use `PropertyNullability.PASS`.
+- `private` and `protected` properties with legacy decorators, as TypeScript doesn't expose their types.
+
+TypeScript can't compare some generic properties, such as `items: T[]` with `[Item]`, and reports an error. Cast the type to skip the compile-time check. The JSON is still checked at runtime:
+
+```ts
+class Item {
+  @JsonProperty("id", Number)
+  public id: number;
+}
+
+class Page<T extends Item> {
+  @JsonProperty("items", [Item] as any)
+  public items: T[];
+}
+```
+
 ### Arrays
 
 Just wrap your type in an array.
@@ -134,6 +213,15 @@ const person = DeserializeObject(jsonString, Person);
 
 console.log(person.aliases); // ["John", "Doe"]
 console.log(person.aliases[0]); // John
+```
+
+If the JSON itself is an array, wrap the class in an array too:
+
+```ts
+const people = DeserializeObject('[{"aka": ["John"]}, {"aka": ["Jane"]}]', [Person]);
+
+console.log(people[1].aliases); // ["Jane"]
+console.log(SerializeObject(people)); // [{ aka: ["John"] }, { aka: ["Jane"] }]
 ```
 
 ### Nested Classes
@@ -167,6 +255,20 @@ console.log(company.name); // ACME Inc.
 console.log(company.employees[0].name); // John Doe
 ```
 
+If a class references itself, or a class defined later, wrap it in an arrow function:
+
+```ts
+class Category {
+  @JsonProperty("n", JsonType.STRING)
+  public name: string;
+
+  @JsonProperty("sub", [() => Category])
+  public subcategories: Category[];
+}
+```
+
+It must be an arrow function, not a regular `function`.
+
 ### Extending Classes
 
 Just extend the class and use the `@JsonProperty` decorator on the properties you want to override.
@@ -199,9 +301,9 @@ console.log(employee.salary); // 100000
 
 If you want to allow null or undefined values, just use the `PropertyNullability` enum.
 
-- `PropertyNullability.MAP`will attempt to map the value to the type of the property. (default)
-- `PropertyNullability.IGNORE` will ignore the property if it's null or undefined.
-- `PropertyNullability.PASS` will pass the value as is.
+- `PropertyNullability.MAP` will attempt to map the value to the type of the property, and throws if it's null. (default)
+- `PropertyNullability.IGNORE` will skip the property entirely if it's null or undefined, leaving any default value in place.
+- `PropertyNullability.PASS` will assign the null or undefined through as-is, without type checking it.
 
 ```ts
 import { DeserializeObject, JsonProperty, JsonType, PropertyNullability } from "@unnoen/untypedjson";
@@ -257,17 +359,21 @@ console.log(person.occupation); // Software Engineer
 
 If you want to use a custom deserializer or serializer, just extend the `JsonConverter` class and override the `Deserialize` and `Serialize` methods.
 
+`JsonConverter<T, TJson>` takes two type parameters: `T` is the type your class holds, and `TJson` is the type in the JSON. `TJson` defaults to `any`.
+
+Converters work in arrays too - `@JsonProperty("dates", [DateConverter])` runs the converter over each element.
+
 Make sure you implement your own type checking!
 
 ```ts
 import { DeserializeObject, JsonConverter, JsonProperty, JsonType } from "@unnoen/untypedjson";
 
-class DateConverter extends JsonConverter<Date> {
+class DateConverter extends JsonConverter<Date, string> {
   public Serialize(value: Date): string {
     return value.toISOString();
   }
 
-  public Deserialize(value: JsonType.STRING): Date {
+  public Deserialize(value: string): Date {
     return new Date(value);
   }
 }
@@ -296,6 +402,8 @@ Use `@JsonMixin` to inherit properties from multiple classes. It also inherits t
 
 Make sure to define the interface for the class you're mixing in!
 
+If a name is used more than once, the class you're mixing into wins, including anything it inherits from its parents. After that, later mixins win over earlier ones.
+
 ```ts
 import { DeserializeObject, JsonMixin, JsonProperty, JsonType } from "@unnoen/untypedjson";
 
@@ -323,6 +431,42 @@ const employee = DeserializeObject(jsonString, EmployeePerson);
 console.log(employee.name); // John Doe
 console.log(employee.salary); // 100000
 ```
+
+### Errors
+
+If the JSON doesn't match your class, `DeserializeObject` throws a `JsonMappingError`. Its `path` tells you where the problem is, using the names in the JSON.
+
+```ts
+import { DeserializeObject, JsonMappingError, JsonProperty } from "@unnoen/untypedjson";
+
+class Item {
+  @JsonProperty("n", Number)
+  public quantity: number;
+}
+
+class Order {
+  @JsonProperty("items", [Item])
+  public items: Item[];
+}
+
+try {
+  DeserializeObject('{"items": [{"n": 1}, {"n": "2"}]}', Order);
+} catch (error) {
+  if (error instanceof JsonMappingError) {
+    console.log(error.path); // items[1].n
+    console.log(error.message); // Property items[1].n is not a number. It is a string.
+  }
+}
+```
+
+- Names that aren't valid identifiers are quoted, such as `items[1]["first name"]`.
+- The path is empty if the problem is the JSON itself, such as `null` instead of an object.
+- If an array contains an invalid item, the message names the array and the path points to the item.
+- If a converter's `Deserialize` throws, the original error is in `error.cause` and its message is included, so keep sensitive values out of it. If that converter calls `DeserializeObject` itself, the path stops at the value passed to the converter, and `error.cause` has the rest.
+
+`JsonMappingError` extends `TypeError`. Mistakes in your classes, such as a property without a type, throw a plain `TypeError`, and invalid JSON strings throw a `SyntaxError` as usual.
+
+If your app loads both the ESM and CJS builds, check `error.name === "JsonMappingError"` instead of using `instanceof`.
 
 ## Configuration
 
