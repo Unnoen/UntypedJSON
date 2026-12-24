@@ -1,4 +1,4 @@
-import { ConverterKey } from "./helpers";
+import { ConverterKey } from "./metadata";
 
 /**
  * A base class for JSON converters.

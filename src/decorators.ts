@@ -1,5 +1,5 @@
 import { type JsonConverter } from "./converters";
-import { ConverterKey, GetOrCreateClassMetaData, isBuiltInType, type MetadataCarrier, MetadataKey } from "./helpers";
+import { ConverterKey, GetOrCreateClassMetaData, type MetadataCarrier, MetadataKey } from "./metadata";
 import {
   type BuiltInConstructorType,
   type Constructor,
@@ -12,6 +12,15 @@ import {
   type PropertyNullability,
   type TypeReference,
 } from "./types";
+
+/**
+ * Check if a given type is a built-in type (String, Number, Boolean).
+ * @param {any} type - The type to check.
+ * @returns {boolean} - True if the given type is a built-in type, false otherwise.
+ */
+const isBuiltInType = (type: any): type is BuiltInConstructorType => {
+  return type === String || type === Number || type === Boolean;
+};
 
 const builtInToJsonType = (type: BuiltInConstructorType): JsonType => {
   switch (type) {

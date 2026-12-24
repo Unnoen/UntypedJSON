@@ -1,6 +1,7 @@
 export { JsonConverter } from "./converters";
 export { JsonMixin, JsonOptions, JsonProperty } from "./decorators";
-export { DeserializeObject, SerializeObject } from "./features";
+export { DeserializeObject } from "./deserialize";
+export { SerializeObject } from "./serialize";
 export {
   ANY,
   BOOLEAN,
