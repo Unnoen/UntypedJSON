@@ -15,7 +15,7 @@ import {
   JsonType,
   PropertyNullability,
 } from "./types";
-import { isNullish, verifyNullability, verifyType } from "./validate";
+import { describeValue, describeValueWithArticle, isNullish, verifyNullability, verifyType } from "./validate";
 
 const deserializeValue = (value: any, properties: IJsonPropertyMetadata, options?: DeserializeOptions): unknown => {
   const { classType, converter, nested } = properties;
@@ -265,6 +265,45 @@ const mapInstance = <T extends object>(
   return { instance, knownKeys, mappedKeys, passUnknownProperties };
 };
 
+const deserializeArray = <T extends object>(
+  json: unknown,
+  classReferences: ReadonlyArray<new () => T>,
+  options?: DeserializeOptions,
+): T[] => {
+  const [classReference] = classReferences;
+
+  if (classReferences.length !== 1) {
+    throw new TypeError("The class reference must contain exactly one class.");
+  }
+
+  if (!Array.isArray(json)) {
+    throw new TypeError(`json is not an array of ${classReference.name}. It is ${describeValueWithArticle(json)}.`);
+  }
+
+  return json.map((item: any, index) => {
+    if (describeValue(item) !== "object") {
+      throw new TypeError(`json is not an array of ${classReference.name}. Item ${index} is ${describeValueWithArticle(item)}.`);
+    }
+
+    return DeserializeObject(item, classReference, options);
+  });
+};
+
+/**
+ * Deserializes a JSON array into an array of class instances.
+ * @template T
+ * @param {object | string} json The JSON array to deserialize. Can be a string or an array.
+ * @param {T[]} classReference The class to deserialize each item into, wrapped in an array.
+ * @param {DeserializeOptions} options The options for deserialization, applied to every item.
+ * @returns {T[]} The deserialized instances of the class.
+ * @throws {TypeError} If the JSON is not an array of objects.
+ * @throws {ReferenceError} If a property is not defined in the JSON.
+ */
+export function DeserializeObject<T extends object>(
+  json: object | string,
+  classReference: readonly [new () => T],
+  options?: DeserializeOptions,
+): T[];
 /**
  * Deserializes a JSON object into an instance of a class.
  * @template T
@@ -275,22 +314,31 @@ const mapInstance = <T extends object>(
  * @throws {TypeError} If the JSON object is not an object or string.
  * @throws {ReferenceError} If the property is not defined in the JSON.
  */
-export const DeserializeObject = <T extends object>(
+export function DeserializeObject<T extends object>(json: object | string, classReference: new () => T, options?: DeserializeOptions): T;
+export function DeserializeObject<T extends object>(
   json: object | string,
-  classReference: new () => T,
+  classReference: (new () => T) | readonly [new () => T],
   options?: DeserializeOptions,
-): T => {
-  const jsonObject: JsonRecord = typeof json === "string" ? JSON.parse(json) : json;
+): T | T[] {
+  const parsed: unknown = typeof json === "string" ? JSON.parse(json) : json;
 
-  if (typeof jsonObject !== "object" || jsonObject === null) {
-    throw new TypeError(`json is not an object or string. It is ${jsonObject === null ? "null" : `a ${typeof jsonObject}`}.`);
+  if (typeof classReference !== "function") {
+    return deserializeArray(parsed, classReference, options);
   }
 
-  const { instance, knownKeys, passUnknownProperties } = mapInstance(jsonObject, classReference, options);
+  if (typeof parsed !== "object" || parsed === null) {
+    throw new TypeError(`json is not an object or string. It is ${describeValueWithArticle(parsed)}.`);
+  }
+
+  if (Array.isArray(parsed)) {
+    throw new TypeError(`json is an array. Use [${classReference.name}] to deserialize an array.`);
+  }
+
+  const { instance, knownKeys, passUnknownProperties } = mapInstance(parsed, classReference, options);
 
   if (passUnknownProperties) {
-    copyUnknownProperties(jsonObject, instance, knownKeys);
+    copyUnknownProperties(parsed, instance, knownKeys);
   }
 
   return instance;
-};
+}

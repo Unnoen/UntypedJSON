@@ -53,14 +53,28 @@ const serializeProperty = (
 };
 
 /**
+ * Serializes an array of class instances into a JSON array.
+ * @param {object[]} instance The instances to serialize.
+ * @param {SerializeOptions} options The options for serialization, applied to every item.
+ * @returns {object[]} The serialized JSON array.
+ */
+export function SerializeObject(instance: readonly object[], options?: SerializeOptions): object[];
+/**
  * Serializes an instance of a class into a JSON object.
  * @param {object} instance The instance of the class to serialize.
  * @param {SerializeOptions} options The options for serialization.
  * @returns {object} The serialized JSON object.
  */
-export const SerializeObject = (instance: object, options?: SerializeOptions): object => {
+export function SerializeObject(instance: object, options?: SerializeOptions): object;
+export function SerializeObject(instance: object, options?: SerializeOptions): object {
   if (isNullish(instance)) {
     throw new TypeError(`instance is not an object. It is ${describeValue(instance)}.`);
+  }
+
+  if (Array.isArray(instance)) {
+    return instance.map((item: object) => {
+      return SerializeObject(item, options);
+    });
   }
 
   const json: JsonRecord = {};
@@ -84,4 +98,4 @@ export const SerializeObject = (instance: object, options?: SerializeOptions): o
   }
 
   return json;
-};
+}

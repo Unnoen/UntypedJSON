@@ -6,7 +6,24 @@ export const isNullish = (value: unknown): value is null | undefined => {
 };
 
 export const describeValue = (value: unknown): string => {
-  return value === null ? "null" : typeof value;
+  if (value === null) {
+    return "null";
+  }
+
+  return Array.isArray(value) ? "array" : typeof value;
+};
+
+/**
+ * Describes a value with its article, such as "an array" or "a string".
+ */
+export const describeValueWithArticle = (value: unknown): string => {
+  const description = describeValue(value);
+
+  if (description === "null" || description === "undefined") {
+    return description;
+  }
+
+  return `${/^[aeiou]/.test(description) ? "an" : "a"} ${description}`;
 };
 
 const describeType = (type: unknown): string => {
@@ -104,7 +121,7 @@ export const verifyType = (propertyKey: string, properties: IJsonPropertyMetadat
     }
 
     for (const item of json[jsonProperty]) {
-      const matches = typeof arrayType === "function" ? typeof item === "object" && item !== null : typeof item === arrayType;
+      const matches = typeof arrayType === "function" ? describeValue(item) === "object" : typeof item === arrayType;
 
       if (!matches) {
         throw new TypeError(
@@ -114,6 +131,10 @@ export const verifyType = (propertyKey: string, properties: IJsonPropertyMetadat
     }
 
     return;
+  }
+
+  if (typeof type === "function" && Array.isArray(json[jsonProperty])) {
+    throw new TypeError(`Property ${jsonProperty} is not an object. It is an array.`);
   }
 
   if (typeof type === "function" && typeof json[jsonProperty] !== "object") {
