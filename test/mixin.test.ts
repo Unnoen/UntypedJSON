@@ -495,6 +495,57 @@ describe("mixin priority", () => {
     expect(DeserializeObject(json, Host).label).toBe("host");
   });
 
+  it("should keep the defaults of the host when the JSON has no value", () => {
+    class Named {
+      @JsonProperty("n", JsonType.STRING, PropertyNullability.IGNORE)
+      public name: string = "mixin";
+    }
+
+    @JsonMixin(Named)
+    class Nested {
+      public undecorated: string = "";
+    }
+
+    @JsonMixin(Named)
+    class Direct {
+      public name: string = "host";
+    }
+
+    @JsonMixin(Nested)
+    class Indirect {
+      public name: string = "host";
+    }
+
+    @JsonMixin(Named)
+    class WithSetter {
+      public stored: string = "host";
+
+      public get name(): string {
+        return this.stored;
+      }
+
+      public set name(value: string) {
+        this.stored = value;
+      }
+    }
+
+    for (const target of [Direct, Indirect, WithSetter]) {
+      expect(DeserializeObject({}, target).name).toBe("host");
+      expect(DeserializeObject({ n: null }, target).name).toBe("host");
+      expect(DeserializeObject({ n: "json" }, target).name).toBe("json");
+      expect(SerializeObject(DeserializeObject({}, target))).toStrictEqual({ n: "host" });
+    }
+
+    interface WithoutDefault extends Named {}
+
+    @JsonMixin(Named)
+    class WithoutDefault {
+      public undecorated: string = "";
+    }
+
+    expect(DeserializeObject({}, WithoutDefault).name).toBe("mixin");
+  });
+
   it("should fill in fields the host only declares for typing", () => {
     class Computed {
       public get total(): number {

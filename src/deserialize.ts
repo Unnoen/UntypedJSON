@@ -34,7 +34,7 @@ const deserializeValue = (value: any, properties: IJsonPropertyMetadata, options
  * @param {object} json The JSON object to map from.
  * @param {object} instance The instance to map to.
  * @param {DeserializeOptions} options The options for deserialization.
- * @returns {void}
+ * @returns {boolean} Whether a value was assigned.
  */
 const deserializeProperty = (
   propertyKey: string,
@@ -42,7 +42,7 @@ const deserializeProperty = (
   json: JsonRecord,
   instance: JsonRecord,
   options?: DeserializeOptions,
-): void => {
+): boolean => {
   const { array, converter, jsonProperty, nested, nullabilityMode } = properties;
   const defaultValue: unknown = instance[propertyKey];
 
@@ -52,12 +52,12 @@ const deserializeProperty = (
 
   if (isNullish(value)) {
     if (nullabilityMode === PropertyNullability.IGNORE) {
-      return;
+      return false;
     }
 
     if (nullabilityMode === PropertyNullability.PASS) {
       instance[propertyKey] = value;
-      return;
+      return true;
     }
   }
 
@@ -65,10 +65,11 @@ const deserializeProperty = (
     instance[propertyKey] = value.map((item: any) => {
       return deserializeValue(item, properties, options);
     });
-    return;
+    return true;
   }
 
   instance[propertyKey] = deserializeValue(value, properties, options);
+  return true;
 };
 
 const ownMembers = (source: object): Array<[string, PropertyDescriptor]> => {
@@ -101,6 +102,7 @@ const collectInheritedMembers = (mixin: Function, mixinInstance: object): Map<st
 };
 
 type MappedInstance<T> = {
+  ignoredKeys: Set<string>;
   instance: T;
   knownKeys: Set<string>;
   mappedKeys: Set<string>;
@@ -109,7 +111,7 @@ type MappedInstance<T> = {
 
 /**
  * Copies the values of a mapped mixin onto its host.
- * Undecorated fields only fill in what the host leaves undefined.
+ * Undecorated fields, and properties the JSON had no value for, only fill in what the host leaves undefined.
  * @param {object} host The instance to copy to.
  * @param {Function} mixin The mixin class.
  * @param {MappedInstance<object>} mapped The mapped instance of the mixin.
@@ -124,6 +126,10 @@ const copyMixinValues = (host: JsonRecord, mixin: Function, mapped: MappedInstan
   };
 
   for (const key of mapped.mappedKeys) {
+    if (mapped.ignoredKeys.has(key) && host[key] !== undefined) {
+      continue;
+    }
+
     // Mapped getters and setters are copied as members instead, unless the host has its own value or setter.
     const copyable = isEnumerable(key) || properties[key]?.accessor || host[key] !== undefined || hasMember(hostPrototype, key);
 
@@ -148,7 +154,7 @@ const copyMixinValues = (host: JsonRecord, mixin: Function, mapped: MappedInstan
  * @param {T} classReference The class to instantiate.
  * @param {DeserializeOptions} options The options for deserialization.
  * @param {Function} isReplaced Whether the host replaces a property, when mapping a mixin. Replaced properties are not mapped.
- * @returns {MappedInstance<T>} The instance, its mapped property names (alone, and combined with their JSON names), and whether to pass unknown properties.
+ * @returns {MappedInstance<T>} The instance, its mapped property names (alone, and combined with their JSON names), the ones left at their default, and whether to pass unknown properties.
  */
 const mapInstance = <T extends object>(
   jsonObject: JsonRecord,
@@ -162,6 +168,7 @@ const mapInstance = <T extends object>(
   const declaredKeys = new Set<string>();
   const mappedKeys = new Set<string>();
   const knownKeys = new Set<string>();
+  const ignoredKeys = new Set<string>();
   const mixins: Array<new () => any> = [];
   let classPropertyOptions: IJsonClassOptions | undefined;
   let passUnknownProperties = false;
@@ -187,7 +194,10 @@ const mapInstance = <T extends object>(
       mappedKeys.add(propertyKey);
       knownKeys.add(propertyKey).add(property.jsonProperty);
       verifyNullability(property, jsonObject);
-      deserializeProperty(propertyKey, property, jsonObject, instance, options);
+
+      if (!deserializeProperty(propertyKey, property, jsonObject, instance, options)) {
+        ignoredKeys.add(propertyKey);
+      }
     }
 
     if (classMetadata.options?.mapClassProperties || options?.mapClassProperties) {
@@ -210,6 +220,10 @@ const mapInstance = <T extends object>(
 
     copyMixinValues(instance, mixin, mapped);
     passUnknownProperties ||= mapped.passUnknownProperties;
+
+    for (const key of mapped.ignoredKeys) {
+      ignoredKeys.add(key);
+    }
 
     for (const key of mapped.knownKeys) {
       knownKeys.add(key);
@@ -249,7 +263,10 @@ const mapInstance = <T extends object>(
       mappedKeys.add(classProperty);
       knownKeys.add(classProperty);
       verifyNullability(property, jsonObject);
-      deserializeProperty(classProperty, property, jsonObject, instance, options);
+
+      if (!deserializeProperty(classProperty, property, jsonObject, instance, options)) {
+        ignoredKeys.add(classProperty);
+      }
     }
   }
 
@@ -262,7 +279,7 @@ const mapInstance = <T extends object>(
     }
   }
 
-  return { instance, knownKeys, mappedKeys, passUnknownProperties };
+  return { ignoredKeys, instance, knownKeys, mappedKeys, passUnknownProperties };
 };
 
 const deserializeArray = <T extends object>(
