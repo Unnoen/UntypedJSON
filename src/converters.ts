@@ -1,3 +1,5 @@
+import { ConverterKey } from "./helpers";
+
 /**
  * A base class for JSON converters.
  *
@@ -24,6 +26,10 @@
  * }
  */
 export abstract class JsonConverter<T, TJson = any> {
+  static {
+    Object.defineProperty(this.prototype, ConverterKey, { value: true });
+  }
+
   /**
    * Serializes a value into its JSON representation.
    * @param {T} value The value held on the class.

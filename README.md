@@ -65,6 +65,7 @@ v3 is a breaking release. Most code needs no changes, but read these if you use 
 - **Overriding an inherited `@JsonProperty` now replaces it.** Previously the parent's mapping was still required when deserializing and still written when serializing.
 - **`passUnknownProperties` ignores `__proto__`.** Previously a `__proto__` key in the JSON could replace the prototype of the deserialized object.
 - **Missing property errors no longer include the JSON.** It could contain sensitive values that ended up in logs.
+- **The ESM and CJS builds can be used together.** Previously, decorating a class with one and deserializing it with the other silently gave an empty object.
 - **TC39 standard decorators are supported** alongside legacy ones. See [Decorator modes](#decorator-modes).
 
 ## Usage

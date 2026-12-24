@@ -1,9 +1,17 @@
 import { type BuiltInConstructorType, type IJsonClassMetadata, type IJsonPropertyMetadata } from "./types";
 
 /**
- * A unique symbol representing the key for accessing metadata in an object.
+ * The key a class's metadata is stored under.
+ *
+ * Registered globally to share metadata between the ESM and CJS builds when both are loaded.
+ * Change the version if the shape of the metadata becomes incompatible.
  */
-export const MetadataKey = Symbol("UntypedJSONMetadata");
+export const MetadataKey: unique symbol = Symbol.for("@unnoen/untypedjson/v3/metadata");
+
+/**
+ * The key that marks a class as a JsonConverter, regardless of which build it came from.
+ */
+export const ConverterKey: unique symbol = Symbol.for("@unnoen/untypedjson/v3/converter");
 
 export type MetadataCarrier = {
   [MetadataKey]?: IJsonClassMetadata;

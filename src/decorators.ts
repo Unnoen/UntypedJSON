@@ -1,5 +1,5 @@
-import { JsonConverter } from "./converters";
-import { GetOrCreateClassMetaData, isBuiltInType, type MetadataCarrier, MetadataKey } from "./helpers";
+import { type JsonConverter } from "./converters";
+import { ConverterKey, GetOrCreateClassMetaData, isBuiltInType, type MetadataCarrier, MetadataKey } from "./helpers";
 import {
   type BuiltInConstructorType,
   type Constructor,
@@ -27,7 +27,7 @@ const builtInToJsonType = (type: BuiltInConstructorType): JsonType => {
 };
 
 const isConverterConstructor = (value: unknown): value is ConverterConstructor => {
-  return typeof value === "function" && value.prototype instanceof JsonConverter;
+  return typeof value === "function" && value.prototype?.[ConverterKey] === true;
 };
 
 const isFieldContext = (value: unknown): value is ClassFieldDecoratorContext => {
