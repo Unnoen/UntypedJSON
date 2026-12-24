@@ -1005,3 +1005,109 @@ describe("Standard decorators: array type errors", () => {
     }).toThrow("Property items is an array of multiple types. This is not supported.");
   });
 });
+
+describe("Standard decorators: inherited mixin members", () => {
+  class Animal {
+    public stored: string = "";
+
+    public describe(): string {
+      return "animal";
+    }
+
+    public move(): string {
+      return "animal";
+    }
+
+    public toString(): string {
+      return "animal string";
+    }
+
+    @JsonProperty("n", JsonType.STRING)
+    public get name(): string {
+      return this.stored;
+    }
+
+    public set name(value: string) {
+      this.stored = value.trim();
+    }
+  }
+
+  class Bird extends Animal {
+    public override move(): string {
+      return "bird";
+    }
+  }
+
+  class Parrot extends Bird {
+    public talk(): string {
+      return "parrot";
+    }
+  }
+
+  class Swimmer {
+    public swim(): string {
+      return "swimmer";
+    }
+  }
+
+  @JsonMixin(Swimmer)
+  class Diver {
+    public dive(): string {
+      return "diver";
+    }
+  }
+
+  it("should copy members the mixin inherits, preferring the nearest override", () => {
+    interface Host extends Parrot {}
+
+    @JsonMixin(Parrot)
+    class Host {
+      public undecorated: string = "";
+    }
+
+    const host = DeserializeObject({ n: " Polly " }, Host);
+
+    expect(host.talk()).toBe("parrot");
+    expect(host.move()).toBe("bird");
+    expect(host.describe()).toBe("animal");
+    expect(host.toString()).toBe("animal string");
+    expect(host.name).toBe("Polly");
+    expect(SerializeObject(host)).toStrictEqual({ n: "Polly" });
+  });
+
+  it("should not replace members of the host or its parents", () => {
+    class HostParent {
+      public describe(): string {
+        return "host parent";
+      }
+    }
+
+    interface Host extends Parrot {}
+
+    @JsonMixin(Parrot)
+    class Host extends HostParent {
+      public move(): string {
+        return "host";
+      }
+    }
+
+    const host = DeserializeObject({ n: "Polly" }, Host);
+
+    expect(host.move()).toBe("host");
+    expect(host.describe()).toBe("host parent");
+  });
+
+  it("should copy members the mixin gets from its own mixins", () => {
+    interface Host extends Diver, Swimmer {}
+
+    @JsonMixin(Diver)
+    class Host {
+      public undecorated: string = "";
+    }
+
+    const host = DeserializeObject({}, Host);
+
+    expect(host.dive()).toBe("diver");
+    expect(host.swim()).toBe("swimmer");
+  });
+});

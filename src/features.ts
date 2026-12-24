@@ -288,6 +288,45 @@ const collectProperties = (
   return passUnknownProperties;
 };
 
+const ownMembers = (source: object): Array<[string, PropertyDescriptor]> => {
+  return Object.entries(Object.getOwnPropertyDescriptors(source)).filter(([key]) => {
+    return key !== "constructor";
+  });
+};
+
+const prototypesOf = (prototype: object | null): object[] => {
+  const prototypes: object[] = [];
+
+  for (let current = prototype; current !== null && current !== Object.prototype; current = Object.getPrototypeOf(current)) {
+    prototypes.push(current);
+  }
+
+  return prototypes;
+};
+
+/**
+ * Collects the getters, setters and methods a mixin has but does not declare itself.
+ * These come from its own mixins, which are defined on the instance, and from its parents, where the nearest one wins.
+ * @param {Function} mixin The mixin class.
+ * @param {object} mixinInstance The mapped instance of the mixin.
+ * @returns {Map<string, PropertyDescriptor>} The members, keyed by name.
+ */
+const collectInheritedMembers = (mixin: Function, mixinInstance: object): Map<string, PropertyDescriptor> => {
+  const nested = ownMembers(mixinInstance).filter(([, descriptor]) => {
+    return !descriptor.enumerable;
+  });
+  const inherited = prototypesOf(Object.getPrototypeOf(mixin.prototype)).flatMap(ownMembers);
+  const members = new Map(nested);
+
+  for (const [key, descriptor] of inherited) {
+    if (!members.has(key) && !Object.hasOwn(mixinInstance, key)) {
+      members.set(key, descriptor);
+    }
+  }
+
+  return members;
+};
+
 type MappedInstance<T> = {
   instance: T;
   knownKeys: Set<string>;
@@ -314,6 +353,7 @@ const mapInstance = <T extends object>(
   const declaredKeys = new Set<string>();
   const mappedKeys = new Set<string>();
   const knownKeys = new Set<string>();
+  const inheritedMembers = new Map<string, PropertyDescriptor>();
   let classPropertyOptions: IJsonClassOptions | undefined;
   let passUnknownProperties = false;
   let classConstructor = classReference;
@@ -322,6 +362,8 @@ const mapInstance = <T extends object>(
     const classMetadata: IJsonClassMetadata = GetOrCreateClassMetaData(classConstructor);
 
     passUnknownProperties ||= classMetadata.options?.passUnknownProperties === true || options?.passUnknownProperties === true;
+
+    const classMembers = new Map<string, PropertyDescriptor>();
 
     for (const mixin of classMetadata.mixins) {
       const mapped = mapInstance(jsonObject, mixin, options);
@@ -349,6 +391,16 @@ const mapInstance = <T extends object>(
         if (descriptor !== undefined && mixinKey !== "constructor" && !mixinProperties[mixinKey]?.accessor) {
           Object.defineProperty(instance, mixinKey, descriptor);
         }
+      }
+
+      for (const [key, descriptor] of collectInheritedMembers(mixin, mapped.instance)) {
+        classMembers.set(key, descriptor);
+      }
+    }
+
+    for (const [key, descriptor] of classMembers) {
+      if (!inheritedMembers.has(key)) {
+        inheritedMembers.set(key, descriptor);
       }
     }
 
@@ -393,6 +445,18 @@ const mapInstance = <T extends object>(
       knownKeys.add(classProperty);
       verifyNullability(property, jsonObject);
       mapObjectProperty(classProperty, property, jsonObject, instance, false, options);
+    }
+  }
+
+  const hostPrototypes = prototypesOf(Object.getPrototypeOf(instance));
+
+  for (const [key, descriptor] of inheritedMembers) {
+    const declared = [instance, ...hostPrototypes].some((source) => {
+      return Object.hasOwn(source, key);
+    });
+
+    if (!declared) {
+      Object.defineProperty(instance, key, descriptor);
     }
   }
 
